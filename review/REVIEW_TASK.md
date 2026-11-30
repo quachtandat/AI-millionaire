@@ -385,14 +385,20 @@ Một task chỉ được đánh dấu hoàn thành khi:
 ### Stage 0 — PROFILE-REV-001 và DB-REV-003
 
 - **PROFILE-REV-001 — Implemented; unit-tested:** `PUT /profile` hỗ trợ cập nhật một phần. Field bị bỏ qua không được đưa vào câu SQL; `avatar_url: null` mới xóa ảnh; chuỗi rỗng bị từ chối; request không có field hợp lệ trả lỗi. Unit test kiểm tra username-only, email-only, URL mới, xóa URL và request rỗng.
-- **DB-REV-003 — Migration guarded; MySQL verification pending:** `20261130_game_answer_pair_fk.sql` kiểm tra cặp trùng trong `game_questions` và answer orphan trước DDL. Migration dừng với thông báo cụ thể, không tự xóa dữ liệu; hướng dẫn backup/rollback được ghi trong file migration và `backend/DEPLOYMENT_NOTES.md`.
+- **DB-REV-003 — MySQL verified:** `20261130_game_answer_pair_fk.sql` kiểm tra cặp trùng/orphan và xác minh cấu trúc index/FK thực tế, không chỉ dựa tên. Migration tái sử dụng index/FK tương đương mang tên khác; dừng nếu tên dự kiến đã bị dùng cho cấu trúc sai.
 - **Test thực tế:** `backend/npm test` — 6 passed, 0 failed. `node --check` cho các file JavaScript liên quan và `git diff --check` thành công.
 - **Commit triển khai:** `7b56354` — `fix: preserve avatar on partial profile updates and guard migration`.
-- **Chưa xác minh:** MySQL service/daemon không khả dụng trong môi trường hiện tại (Docker Engine không chạy; không có MySQL client), nên chưa chạy migration trên DB sạch, DB hợp lệ, DB trùng hoặc DB orphan. Chưa ghi nhận stage này là Verified/hoàn tất.
+- **MySQL integration thực tế:** Đã chạy trên MySQL 9.0.1 bằng các schema loopback tạm: schema mới và migration chạy lặp; dữ liệu legacy hợp lệ; index/FK tương đương tên khác; tên index/FK bị dùng sai cấu trúc; duplicate assignment; orphan answer; composite FK từ chối answer sai game; unique answer; transaction rollback. Kết quả 7/7 ca đạt. Tất cả schema `ai_millionaire_test_*` đã được dọn và xác nhận còn 0.
 
 ### Stage 1 — Automated test nền tảng
 
 - **Đã bổ sung unit tests với fake DB:** Auth đăng ký/đăng nhập và hash password; game start đủ/thiếu level, trả lời đúng/sai, timeout và rollback; AI retry 503, lưu batch và rollback batch trùng.
 - **Kết quả:** `backend/npm test` — 18 passed, 0 failed; `node --check` cho các test mới và `git diff --check` thành công.
 - **Commit triển khai:** `4212e7f` — `test: cover auth game and AI service workflows`.
-- **Còn thiếu:** Các fake-DB test không thay thế integration test. DB thật, migration trên DB sạch/có dữ liệu hợp lệ/trùng/orphan, transaction/locking đồng thời, E2E và CI chưa xác minh; do đó Stage 1 chưa hoàn tất.
+- **MySQL integration test:** Theo chỉ dẫn của người dùng, không giữ file MySQL test trong repo. Các ca MySQL trên là kiểm chứng thủ công chạy bằng harness tạm đã xóa sau khi hoàn tất; không phải bộ test tự động tái chạy được.
+- **Còn thiếu:** Transaction/locking dưới request đồng thời, HTTP E2E, full auth/game/AI integration và CI chưa xác minh; do đó Stage 1 vẫn chưa hoàn tất.
+
+### Các tính năng roadmap chưa có
+
+- Google Login, xác minh email thật và OTP qua email khi quên mật khẩu: **chưa triển khai**. Auth hiện có đăng ký/đăng nhập email-password local.
+- Redis, BullMQ/Kafka và refactor theo SOLID/Design Patterns: **chưa triển khai**; tiếp tục để sau khi hoàn thành Stage 1 theo thứ tự ưu tiên.
