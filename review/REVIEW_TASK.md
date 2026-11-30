@@ -1,180 +1,381 @@
-# AI Millionaire — Review Task (Re-review 30/11/2026)
+# AI Millionaire — Review Task & Improvement Roadmap
 
-> Phạm vi: Đối chiếu mã nguồn nhánh `main` tại commit `4e3c3a0a9fbd7cca87061d36efbe40de820bb6c9` (30/11/2026) với các findings trong lần review trước.
+> **Cập nhật:** 30/11/2026  
+> **Phạm vi review gần nhất:** nhánh `main`, commit `f9300f5248b6a78e9219e467443404517757a883` (`review2`).  
+> **Mục tiêu:** Theo dõi các vấn đề còn lại sau review2, các hạng mục nâng cấp dự kiến (Google Login, xác minh email/OTP, Redis/BullMQ, tối ưu database, SOLID/Design Patterns) và bằng chứng kiểm thử.
 >
-> Quy ước:
-> - **Fixed (static review):** Đã thấy thay đổi tương ứng trong mã nguồn; chưa đồng nghĩa đã test runtime.
-> - **Partial:** Đã cải thiện nhưng còn khoảng trống cần xử lý.
-> - **Open:** Vấn đề còn tồn tại theo mã nguồn đã đọc.
-> - **Improvement:** Đề xuất nâng chất lượng, chưa khẳng định là lỗi.
-> - Không đánh dấu PASS nếu chưa chạy kiểm thử thực tế.
+> **Quy ước trạng thái**
+> - [ ] Chưa thực hiện.
+> - [x] Đã thực hiện theo mã nguồn hoặc đã có bằng chứng được ghi rõ.
+> - **Static review**: chỉ xác nhận qua đọc mã nguồn, chưa đồng nghĩa runtime đã đúng.
+> - **Verified**: chỉ dùng khi đã chạy kiểm thử thực tế và lưu kết quả.
+> - **Improvement**: đề xuất nâng cấp, không mặc định là lỗi hiện tại.
+>
+> Không đánh dấu hoàn thành nếu chưa có bằng chứng tương ứng. Cập nhật trạng thái và commit sau mỗi nhóm công việc.
 
-## 1. Tổng quan kết quả re-review
+---
 
-### 1.1. Các vấn đề đã được khắc phục hoặc cải thiện
+## 1. Tóm tắt review2
 
-| Finding lần trước | Trạng thái hiện tại | Bằng chứng / ghi chú |
+### 1.1. Những điểm đã cải thiện trong review2
+
+| Hạng mục | Kết quả review2 | Trạng thái cần ghi nhận |
 |---|---|---|
-| Lưu batch câu hỏi AI không có transaction | **Fixed (static review)** | `ai-question.service.js` dùng transaction, commit và rollback cho batch |
-| Retry Gemini không thống nhất | **Fixed (static review)** | Retry/backoff được tổ chức nhất quán hơn, giới hạn tối đa 5 lần |
-| CORS mở mọi origin | **Fixed (static review)** | `app.js` dùng allowlist từ `CORS_ORIGINS` |
-| Timer chỉ dựa vào client | **Fixed / improved** | Backend lưu mốc thời gian và kiểm tra timeout khi xử lý câu trả lời |
-| Không kiểm tra câu hỏi approved trước khi tạo game | **Fixed / improved** | `startGame` kiểm tra dữ liệu theo level trước khi tạo game |
-| Race condition approve/reject câu hỏi AI | **Fixed / improved** | UPDATE có điều kiện theo trạng thái và kiểm tra affectedRows |
-| Thiếu unique cho câu trả lời game | **Implemented, migration conflict open** | Đã thêm unique `(game_id, question_id)`, nhưng schema và migration đang khai báo cùng index |
+| Migration unique index cho câu trả lời game | Có kiểm tra index trước khi tạo, tránh tạo trùng trong trường hợp index đã tồn tại | Đã cải thiện qua static review; cần test MySQL |
+| Validation dữ liệu AI | Siết kiểu dữ liệu, giá trị rỗng, độ dài, cấu trúc option và đáp án | Đã cải thiện qua static review; cần test API |
+| Validation cập nhật profile | Có chuẩn hóa và kiểm tra dữ liệu đầu vào | Đã cải thiện; còn finding về avatar bên dưới |
+| Rate limiter | Có dọn entry hết hạn; vẫn dùng bộ nhớ tiến trình | Partial; chấp nhận tạm thời cho single instance |
+| Upload avatar | Giảm giới hạn từ 20 MB xuống 5 MB | Đã cải thiện; cần kiểm thử upload thực tế và cân nhắc kiểm tra ảnh |
+| Toàn vẹn game/question | Đã thêm unique key và composite foreign key cho cặp game/question | Đã triển khai trong schema/migration; cần xác minh trên MySQL có dữ liệu cũ |
+| Unit test | Có test cho validation AI/profile | Có test cơ bản; phạm vi còn hẹp |
+| CI / workflow | Review2 không nhận được bằng chứng workflow/status check | Chưa xác minh CI |
 
-### 1.2. Những cải thiện tích cực khác
+### 1.2. Các finding còn cần xử lý sau review2
 
-- Có rate limit cho một số endpoint nhạy cảm.
-- Đăng ký có validation tốt hơn so với lần review trước.
-- Upload avatar có kiểm tra chữ ký/định dạng file thay vì chỉ tin MIME type.
-- Backend tiếp tục có cấu trúc routes/controllers/services/middleware tương đối rõ.
-- Các truy vấn SQL đã đọc sử dụng parameterized query.
-- Các luồng game quan trọng có transaction/row locking và kiểm tra quyền sở hữu.
-- API AI được giới hạn cho người dùng có quyền phù hợp; quy trình câu hỏi AI theo hướng draft/review.
-
-## 2. Findings còn mở — cần ưu tiên xử lý
-
-### [P1] DB-REV-001 — Migration tạo unique index có thể bị trùng
-
-- **Files:**
-  - `backend/migrations/db.sql`
-  - `backend/migrations/20261126_game_answer_unique.sql`
-  - `database/ai_millionaire_game_answers.sql`
-- **Hiện trạng:** Schema hiện tại đã khai báo unique index `unique_game_answer_question` trên `(game_id, question_id)`; migration riêng cũng thêm index cùng tên.
-- **Rủi ro:** Nếu quy trình khởi tạo database chạy schema mới rồi chạy tiếp migration này, MySQL có thể báo duplicate key name.
-- **Hướng xử lý:**
-  1. Chọn rõ quy trình cho database mới và database đã tồn tại.
-  2. Nếu schema mới đã có index thì không chạy migration thêm lần nữa; hoặc viết migration có kiểm tra index tồn tại trước khi tạo.
-  3. Đồng bộ schema trong `database/` và `backend/migrations/`.
-- **Kiểm thử:** Tạo DB mới từ schema; chạy toàn bộ migration theo đúng thứ tự; chạy lại migration theo chính sách idempotent đã chọn; xác nhận không lỗi và index chỉ tồn tại một lần.
-
-### [P2] AI-REV-001 — Validation dữ liệu AI chưa chặt ở kiểu dữ liệu và độ dài
-
-- **Files:** `backend/src/controllers/ai-question.controller.js`, `backend/src/services/ai-question.service.js`
-- **Hiện trạng:** Đã có kiểm tra các trường đầu vào và cấu trúc câu hỏi AI tốt hơn. Tuy nhiên, việc ép kiểu như `Number(count)`/`Number(prize_level)` có thể chấp nhận input không đúng kiểu mong muốn; output AI vẫn cần kiểm tra nghiêm ngặt kiểu string, nội dung rỗng và giới hạn độ dài.
-- **Ảnh hưởng:** Dữ liệu bất thường có thể lọt vào database hoặc làm tăng chi phí/thời gian xử lý.
-- **Hướng xử lý:** Dùng schema validation; chỉ nhận đúng kiểu dữ liệu; giới hạn count, độ dài câu hỏi/đáp án/giải thích; validate option A-D và đáp án đúng; từ chối output sai thay vì tự chuyển đổi tùy tiện.
-- **Kiểm thử:** count là chuỗi, số thập phân, số âm, quá giới hạn; question/options null hoặc number; chuỗi rỗng; nội dung quá dài; thiếu option; đáp án ngoài A-D.
-
-### [P2] AUTH-REV-001 — Validation cập nhật hồ sơ người dùng chưa đầy đủ
+#### [P2] PROFILE-REV-001 — Cập nhật profile có thể vô tình xóa avatar
 
 - **File:** `backend/src/services/user.service.js`
-- **Hiện trạng:** Hàm `updateUserProfile` kiểm tra user tồn tại và email trùng, nhưng cần bổ sung kiểm tra kiểu dữ liệu, định dạng, độ dài và chuẩn hóa username/email.
-- **Hướng xử lý:** Validate tại API boundary; trim dữ liệu; chuẩn hóa email; giới hạn độ dài; xử lý duplicate key từ DB; chỉ cho phép cập nhật các field nằm trong allowlist.
-- **Kiểm thử:** Email sai định dạng, username/email quá dài, giá trị null/số/object, email trùng và request cập nhật field không được phép.
+- **Hiện trạng:** Luồng cập nhật gọi `normalizeProfileInput(username, email, avatar_url)`. Nếu request chỉ cập nhật username/email và avatar không được gửi, giá trị chuẩn hóa có thể thành `null`; câu UPDATE có thể ghi đè avatar hiện tại thành NULL.
+- **Ảnh hưởng:** Người dùng có thể bị mất avatar dù không yêu cầu xóa ảnh.
+- **Hướng xử lý:**
+  1. Phân biệt rõ field không được gửi (undefined/omitted) với field được gửi chủ động là null.
+  2. Nếu không gửi `avatar_url`, giữ nguyên avatar hiện tại.
+  3. Chỉ xóa avatar khi có hành động xóa rõ ràng hoặc giá trị null được cho phép theo API contract.
+  4. Dùng allowlist field và tránh cập nhật các field không có trong request.
+- **Test bắt buộc:**
+  - Chỉ cập nhật username → avatar không đổi.
+  - Chỉ cập nhật email → avatar không đổi.
+  - Gửi avatar URL mới → avatar được cập nhật.
+  - Gửi yêu cầu xóa avatar hợp lệ → avatar thành NULL.
+  - Request không có field cập nhật → trả lỗi phù hợp hoặc không tạo thay đổi.
 
-### [P2] SEC-REV-001 — Rate limiter lưu bộ đếm trong memory
+#### [P2] DB-REV-003 — Migration composite FK cần xử lý dữ liệu trùng trước khi tạo unique key
 
-- **File:** `backend/src/middleware/rate-limit.middleware.js`
-- **Hiện trạng:** Bộ đếm được lưu bằng `Map` trong tiến trình Node.js.
-- **Ảnh hưởng:** Restart server sẽ xóa lịch sử; nhiều instance sẽ có quota riêng, không chia sẻ giới hạn.
-- **Hướng xử lý:** Với demo một instance có thể chấp nhận tạm thời; nếu triển khai nhiều instance, dùng Redis hoặc shared store. Bổ sung dọn dữ liệu hết hạn để tránh Map tăng liên tục.
-- **Kiểm thử:** Gửi vượt ngưỡng; restart server; chạy nhiều instance; xác nhận hành vi đúng với chính sách đã chọn.
+- **File:** `backend/migrations/20261130_game_answer_pair_fk.sql`
+- **Hiện trạng:** Composite FK cần unique key trên `game_questions(game_id, question_id)`. Nếu database cũ đang có cặp dữ liệu trùng, thao tác tạo unique key sẽ thất bại.
+- **Hướng xử lý:**
+  1. Trước migration, truy vấn phát hiện cặp trùng.
+  2. Kiểm tra dữ liệu orphan hoặc dữ liệu không nhất quán trước khi thêm FK.
+  3. Không tự động xóa dữ liệu production một cách âm thầm; cần báo lỗi và hướng dẫn xử lý dữ liệu.
+  4. Ghi rõ thứ tự migration và cách backup/rollback.
+- **SQL kiểm tra tham khảo:**
+  ```sql
+  SELECT game_id, question_id, COUNT(*) AS total
+  FROM game_questions
+  GROUP BY game_id, question_id
+  HAVING COUNT(*) > 1;
+  ```
+- **Test bắt buộc:** DB sạch, DB có dữ liệu hợp lệ, DB có cặp trùng, DB có dữ liệu orphan; xác nhận migration xử lý đúng và không làm mất dữ liệu ngoài dự kiến.
 
-### [P2] SEC-REV-002 — Giới hạn upload avatar 20 MB còn cao
+#### [P2] TEST-REV-002 — Phạm vi automated test chưa đủ
 
-- **File:** `backend/src/middleware/upload.middleware.js`
-- **Hiện trạng:** Multer sử dụng memory storage và giới hạn file tối đa 20 MB; đã có kiểm tra chữ ký file.
-- **Ảnh hưởng:** Nhiều upload đồng thời có thể tiêu tốn RAM đáng kể.
-- **Hướng xử lý:** Hạ giới hạn dung lượng phù hợp avatar (ví dụ 2–5 MB); kiểm tra kích thước ảnh và dimension; cân nhắc stream hoặc lưu trữ ngoài nếu tải tăng.
-- **Kiểm thử:** File vượt giới hạn, file giả MIME, file sai signature, ảnh kích thước quá lớn và nhiều upload đồng thời.
+- **Hiện trạng:** Đã có unit test validation cơ bản, nhưng chưa đủ để chứng minh các luồng nghiệp vụ, transaction, migration và ràng buộc database.
+- **Hướng xử lý:** Bổ sung unit/integration/E2E test theo phần 6.
+- **Lưu ý:** Không coi test validation hiện có là bằng chứng toàn bộ backend hoạt động đúng.
 
-### [P2] DB-REV-002 — Chưa ràng buộc cặp game/question bằng khóa ngoại kép
+---
 
-- **Files:** `backend/migrations/db.sql`, bảng `game_answers` và `game_questions`
-- **Hiện trạng:** `game_answers` có FK riêng tới game và question, cùng unique `(game_id, question_id)`; chưa có ràng buộc DB bảo đảm cặp này tồn tại trong `game_questions`.
-- **Ảnh hưởng:** Database vẫn có thể nhận một câu hỏi hợp lệ nhưng không thuộc game tương ứng nếu có đường ghi dữ liệu bỏ qua service.
-- **Hướng xử lý:** Cân nhắc composite FK từ `game_answers(game_id, question_id)` tới `game_questions(game_id, question_id)` sau khi xác nhận kiểu dữ liệu, unique key và thứ tự tạo bảng. Nếu không áp dụng, ghi rõ invariant được bảo vệ ở service và test.
-- **Kiểm thử:** Thử insert answer với question không được gán cho game; DB phải từ chối hoặc service phải chặn trong mọi luồng ghi.
+## 2. Authentication — Email thật, OTP và Google Login
 
-### [P1 — readiness] TEST-REV-001 — Chưa có bằng chứng test tự động
+> **Mục tiêu:** Người dùng đăng ký bằng email phải chứng minh quyền sở hữu hộp thư. Người dùng có thể đăng nhập bằng email/password hoặc Google. Quên mật khẩu phải xác minh OTP gửi đến email đã xác minh.
 
-- **Files:** `backend/package.json` và toàn bộ backend/mobile
-- **Hiện trạng:** Backend có script `node --test`, nhưng lần review này chưa tìm thấy test suite có ý nghĩa tương ứng và chưa chạy được test. Trạng thái CI/workflow cũng chưa cung cấp bằng chứng test pass.
-- **Lưu ý:** Đây là thiếu bằng chứng kiểm thử, không phải bằng chứng chắc chắn ứng dụng có lỗi runtime.
-- **Hướng xử lý:** Bổ sung test cho auth, AI generation/approval, start game, answer/timeout, lifelines, practice và profile. Mock Gemini và database khi cần; thêm integration test cho các transaction quan trọng.
-- **Kiểm thử tối thiểu:** Chạy `npm test`; lưu kết quả; bổ sung test cho các case lỗi và request đồng thời.
+### 2.1. Khảo sát và thiết kế database trước khi code
 
-## 3. Improvement — chưa phải lỗi xác nhận
+- [ ] Rà soát schema `users` và toàn bộ luồng register/login hiện tại.
+- [ ] Xác định chính sách tài khoản:
+  - Tài khoản đăng ký bằng email/password.
+  - Tài khoản đăng nhập bằng Google.
+  - Tài khoản đã tồn tại muốn liên kết thêm Google.
+  - Trường hợp một email có cả local account và Google identity.
+- [ ] Thiết kế migration hỗ trợ:
+  - `users.email_verified_at` để ghi nhận thời điểm xác minh email.
+  - Cho phép `password_hash` NULL nếu chính sách cho phép Google-only account.
+  - Bảng `auth_providers` để lưu nhà cung cấp đăng nhập và định danh ổn định.
+  - Unique constraint cho `(provider, provider_user_id)`.
+  - Unique constraint phù hợp cho email đã chuẩn hóa.
+- [ ] Với Google, lưu Google subject (`sub`) làm provider user ID; không dùng email làm định danh Google duy nhất.
+- [ ] Xác định chính sách account linking an toàn; không tự động gộp tài khoản chỉ vì email trùng nếu chưa xác minh quyền sở hữu.
+- [ ] Viết ERD cập nhật và migration; kiểm tra migration trên DB mới và DB đang có dữ liệu.
 
-### [P3] PERF-REV-001 — Đánh giá hiệu năng ORDER BY RAND()
+### 2.2. Đăng ký bằng email thật và xác minh OTP
 
-- **Files:** `backend/src/services/game.service.js`, `backend/src/services/practice.service.js`
-- **Hiện trạng:** Có sử dụng `ORDER BY RAND()` để chọn câu hỏi.
-- **Đề xuất:** Benchmark với số lượng câu hỏi lớn trước khi thay đổi; cân nhắc chiến lược random và index phù hợp nếu có bằng chứng hiệu năng là vấn đề.
+- [ ] Thiết kế API đăng ký và xác minh email.
+- [ ] Khi đăng ký, gửi mã OTP 6 chữ số tới email người dùng cung cấp.
+- [ ] OTP có thời hạn ngắn (đề xuất 5–10 phút).
+- [ ] OTP chỉ sử dụng một lần; giới hạn số lần nhập sai.
+- [ ] Có cooldown và rate limit cho chức năng gửi lại OTP.
+- [ ] Không lưu OTP dạng plaintext; lưu hash hoặc dùng Redis TTL phù hợp.
+- [ ] Chỉ đánh dấu email đã xác minh sau khi OTP hợp lệ.
+- [ ] Chặn đăng nhập hoặc giới hạn quyền sử dụng cho tài khoản chưa xác minh theo chính sách đã chọn.
+- [ ] Xử lý email gửi thất bại, OTP hết hạn, OTP sai, gửi lại OTP và yêu cầu đồng thời.
+- [ ] Không log OTP, mật khẩu hoặc token nhạy cảm.
 
-### [P3] DB-REV-003 — Rà soát index theo truy vấn thực tế
+### 2.3. Quên mật khẩu bằng OTP email
 
-- **Phạm vi:** Các bảng game, questions, game_questions, game_answers, users và bảng lịch sử/thống kê.
-- **Đề xuất:** Đối chiếu các truy vấn WHERE/JOIN/ORDER BY với index; dùng EXPLAIN trên dữ liệu đại diện; tránh thêm index chỉ dựa trên phỏng đoán.
+- [ ] Tạo API yêu cầu OTP quên mật khẩu.
+- [ ] Chỉ gửi OTP đến email đã xác minh và thuộc tài khoản hợp lệ.
+- [ ] Response không tiết lộ email có tồn tại trong hệ thống hay không.
+- [ ] OTP có TTL, one-time use, giới hạn lần thử và cooldown.
+- [ ] Tạo luồng xác minh OTP rồi cho phép đặt mật khẩu mới.
+- [ ] Validate mật khẩu mới theo chính sách hiện tại (độ dài và giới hạn bcrypt).
+- [ ] Hash mật khẩu mới bằng bcrypt trước khi lưu.
+- [ ] Sau khi đổi mật khẩu, vô hiệu hóa refresh token/session cũ nếu hệ thống có cơ chế quản lý phiên.
+- [ ] Test OTP sai, hết hạn, dùng lại, spam resend, email không tồn tại và đổi mật khẩu thành công.
 
-## 4. Checklist xác minh sau khi sửa
+### 2.4. Đăng nhập Google
 
-- [ ] DB-REV-001: Tạo DB mới và chạy toàn bộ migration theo đúng quy trình; xác nhận không duplicate index.
-- [ ] AI-REV-001: Test input sai kiểu, dữ liệu rỗng/quá dài và output AI không hợp lệ.
-- [ ] AUTH-REV-001: Test cập nhật profile với email/username sai định dạng, quá dài, trùng và field không được phép.
-- [ ] SEC-REV-001: Test rate limit, restart và nhiều instance (nếu deployment có nhiều instance).
-- [ ] SEC-REV-002: Test file quá lớn, file giả định dạng và upload đồng thời.
-- [ ] DB-REV-002: Test không thể ghi câu trả lời cho câu hỏi không thuộc game.
-- [ ] TEST-REV-001: Bổ sung test suite và chạy `npm test`; ghi lại kết quả thực tế.
-- [ ] E2E: register/login → start game → answer đúng/sai → lifelines → timeout → stop → history/detail/ranking.
-- [ ] AI flow: generate → validate → draft → approve/reject → xuất hiện trong ngân hàng câu hỏi.
-- [ ] Kiểm tra mobile: loading/error state, mất mạng, retry request, resume game và stale response.
-- [ ] Đối chiếu ERD với schema thực tế: PK, FK, cardinality, unique và index.
-- [ ] Chuẩn bị bằng chứng đồ án: use case, sequence, ERD, kiến trúc, ảnh giao diện, API test và bảng test case.
+- [ ] Chọn và cấu hình Google Sign-In phù hợp với React Native/Expo.
+- [ ] Mobile lấy Google ID Token và gửi token lên backend.
+- [ ] Backend xác minh chữ ký, issuer, audience, expiry và các claim cần thiết.
+- [ ] Backend dùng `sub` đã xác minh để tìm hoặc tạo liên kết provider.
+- [ ] Backend phát hành JWT riêng của AI Millionaire; không dùng Google ID Token làm app JWT.
+- [ ] Không tin email/user ID do client tự gửi nếu không được xác minh từ token.
+- [ ] Thiết kế luồng liên kết Google với tài khoản local hiện có.
+- [ ] Test token sai chữ ký, sai audience, hết hạn, tài khoản đã tồn tại, Google-only account và account linking.
+- [ ] Cập nhật UI login/register, loading state, lỗi mạng và trạng thái hủy đăng nhập Google.
 
-## 5. Thứ tự triển khai đề xuất
+### 2.5. Tiêu chí hoàn thành Authentication
 
-1. **DB-REV-001:** Sửa xung đột schema/migration trước để tránh lỗi khi cài đặt database.
-2. **AI-REV-001:** Hoàn thiện validation đầu vào và output AI.
-3. **AUTH-REV-001:** Hoàn thiện validation cập nhật profile.
-4. **SEC-REV-002:** Hạ giới hạn upload avatar và bổ sung kiểm tra ảnh.
-5. **DB-REV-002:** Tăng cường toàn vẹn quan hệ game/question ở DB hoặc chứng minh invariant bằng test.
-6. **TEST-REV-001:** Viết và chạy test tự động cho các luồng nghiệp vụ quan trọng.
-7. **SEC-REV-001:** Chuyển rate limiter sang shared store nếu cần chạy nhiều instance; nếu chỉ demo một instance, ghi rõ giới hạn triển khai.
-8. **PERF-REV-001 / DB-REV-003:** Benchmark và tối ưu sau khi có số liệu.
+- [ ] Đăng ký email gửi OTP thật và xác minh thành công.
+- [ ] Email chưa xác minh không được đăng nhập theo chính sách đã chọn.
+- [ ] Quên mật khẩu gửi OTP và đặt lại mật khẩu thành công.
+- [ ] OTP hết hạn/đã dùng/sai nhiều lần đều bị từ chối.
+- [ ] Google ID Token được backend xác minh trước khi tạo phiên.
+- [ ] Không tạo tài khoản trùng hoặc liên kết nhầm tài khoản.
+- [ ] JWT của ứng dụng vẫn được dùng cho API nội bộ.
+- [ ] Có unit test và integration test cho các trường hợp thành công/thất bại.
 
-## 6. Phạm vi và giới hạn lần review
+---
 
-- Đã thực hiện review tĩnh trên mã nguồn nhánh `main` tại commit nêu ở đầu tài liệu.
-- Chưa chạy backend, mobile/Expo hoặc MySQL trong môi trường thực tế.
-- Chưa xác nhận hành vi trên thiết bị Android/iOS.
-- Chưa đánh dấu các mục là PASS khi chưa có kết quả test.
-- Kết quả này là đánh giá mã nguồn tại commit đã nêu; nếu có commit mới, cần re-review phần thay đổi.
+## 3. Redis và Background Job Queue
 
-## 7. Nguồn mã chính đã kiểm tra
+> **Định hướng đề xuất:** triển khai Redis trước, kết hợp BullMQ cho các tác vụ nền. Chưa cần Kafka ở giai đoạn hiện tại nếu hệ thống chưa có nhu cầu event streaming/phân tán lớn.
 
-- [AI question controller](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/controllers/ai-question.controller.js)
-- [AI question service](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/services/ai-question.service.js)
-- [Game service](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/services/game.service.js)
-- [App setup / CORS](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/app.js)
-- [Rate limit middleware](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/middleware/rate-limit.middleware.js)
-- [Upload middleware](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/middleware/upload.middleware.js)
-- [User service](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/services/user.service.js)
-- [Database schema](https://github.com/quachtandat/AI-millionaire/blob/main/backend/migrations/db.sql)
-- [Game answer unique migration](https://github.com/quachtandat/AI-millionaire/blob/main/backend/migrations/20261126_game_answer_unique.sql)
+### 3.1. Redis
 
-## 8. Bộ tài liệu review
+- [ ] Bổ sung cấu hình Redis qua environment variables.
+- [ ] Tạo module kết nối Redis, xử lý reconnect và graceful shutdown.
+- [ ] Không hardcode password/connection string.
+- [ ] Xác định namespace/key convention và TTL cho từng loại dữ liệu.
+- [ ] Chuyển rate limiter sang shared store khi cần chạy nhiều backend instance.
+- [ ] Lưu OTP tạm thời với TTL và cơ chế one-time use an toàn.
+- [ ] Đánh giá cache cho danh mục, cấu hình hoặc dữ liệu đọc nhiều.
+- [ ] Chỉ cache dữ liệu có chiến lược invalidation rõ ràng.
+- [ ] Đo memory usage, hit rate và thời gian phản hồi trước/sau.
 
-- [REVIEW_REPORT.md](REVIEW_REPORT.md)
-- [FRONTEND_REVIEW.md](FRONTEND_REVIEW.md)
-- [BACKEND_REVIEW.md](BACKEND_REVIEW.md)
-- [DATABASE_REVIEW.md](DATABASE_REVIEW.md)
-- [SECURITY_REVIEW.md](SECURITY_REVIEW.md)
-- [TESTING_REVIEW.md](TESTING_REVIEW.md)
-- [DEFENSE_PREPARATION.md](DEFENSE_PREPARATION.md)
+### 3.2. BullMQ
 
-## 9. Implementation follow-up (30/11/2026)
+- [ ] Cài BullMQ và cấu hình Redis connection.
+- [ ] Tách queue producer khỏi worker xử lý job.
+- [ ] Tạo queue gửi email OTP/xác minh email/reset password.
+- [ ] Tạo worker gửi email, retry có backoff và giới hạn số lần retry.
+- [ ] Xử lý failed jobs, logging và cơ chế quan sát job.
+- [ ] Bảo đảm job gửi email có thể retry mà không gửi trùng ngoài ý muốn.
+- [ ] Đánh giá đưa AI question generation sang background job nếu thời gian xử lý làm API chờ lâu.
+- [ ] Nếu AI generation chạy nền: API trả job ID/status; có endpoint kiểm tra trạng thái; worker lưu kết quả theo transaction.
+- [ ] Xử lý job trùng, worker restart, job timeout và graceful shutdown.
+- [ ] Không đưa dữ liệu nhạy cảm không cần thiết vào payload job.
 
-Đã áp dụng trong workspace hiện tại:
+### 3.3. Kafka — chỉ xem xét khi có lý do
 
-- **DB-REV-001:** Migration unique index kiểm tra index trước khi thêm; schema mới giữ index và migration có thể chạy sau schema hoặc chạy lại.
-- **AI-REV-001:** API chỉ nhận `count`, `prize_level`, `category_id` dạng số nguyên JSON; output AI được kiểm tra kiểu string, giá trị rỗng, độ dài, đáp án A-D và option trùng.
-- **AUTH-REV-001:** Profile được trim/chuẩn hóa email, kiểm tra kiểu, format và độ dài; API từ chối field ngoài allowlist; duplicate key được chuyển thành lỗi dễ hiểu.
-- **SEC-REV-001:** Giới hạn hiện tại vẫn theo tiến trình đơn; ghi rõ trong `backend/DEPLOYMENT_NOTES.md` rằng triển khai nhiều instance cần shared store. Dọn entry hết hạn đã có trong middleware.
-- **SEC-REV-002:** Giới hạn avatar giảm từ 20 MiB xuống 5 MiB. Middleware chưa giải mã ảnh để kiểm tra pixel dimensions.
-- **DB-REV-002:** Schema thêm unique `(game_id, question_id)` vào `game_questions` và composite FK từ `game_answers`; migration cho database cũ nằm ở `20261130_game_answer_pair_fk.sql`.
-- **TEST-REV-001:** Thêm unit tests cho validation AI/profile. `npm test` đã chạy: 5 passed, 0 failed. Chưa có bằng chứng cho E2E hoặc runtime MySQL.
+- [ ] Chưa triển khai Kafka trong phạm vi mặc định.
+- [ ] Chỉ đánh giá Kafka khi cần event streaming, nhiều consumer độc lập, lưu/replay event hoặc throughput lớn.
+- [ ] Nếu sau này dùng Kafka, phải thiết kế event schema/versioning, consumer group, retry, dead-letter và idempotency.
+- [ ] Không dùng đồng thời Redis/BullMQ/Kafka chỉ để tăng số lượng công nghệ trong đồ án.
 
-Các mục cần xác minh trong môi trường có MySQL: tạo DB mới, chạy migrations theo thứ tự, chạy lại migrations, xác nhận unique/FK và kiểm tra xử lý dữ liệu orphan trước composite FK. E2E game/AI, kiểm tra upload thực tế, mobile/device và nhiều instance vẫn chưa chạy.
+### 3.4. Tiêu chí hoàn thành Redis/Queue
+
+- [ ] Backend hoạt động đúng khi Redis mất kết nối theo chính sách đã chọn.
+- [ ] OTP có TTL và không thể sử dụng lại.
+- [ ] Rate limit dùng chung giữa nhiều instance (nếu triển khai multi-instance).
+- [ ] Email job retry được và có trạng thái failed rõ ràng.
+- [ ] Worker restart không làm mất job đang chờ theo cấu hình persistence.
+- [ ] Có log/metric đủ để theo dõi queue và lỗi.
+
+---
+
+## 4. Tối ưu Database và Index
+
+> Không tạo index hàng loạt theo cảm tính. Mỗi index phải gắn với truy vấn thực tế và được kiểm tra bằng EXPLAIN/benchmark.
+
+### 4.1. Khảo sát truy vấn
+
+- [ ] Liệt kê truy vấn thường dùng trong đăng nhập, hồ sơ, tạo game, lấy câu hỏi, lịch sử, ranking, admin và AI question bank.
+- [ ] Ghi lại WHERE, JOIN, ORDER BY, GROUP BY và LIMIT của từng truy vấn.
+- [ ] Kiểm tra index hiện tại, unique key, FK và kiểu dữ liệu.
+- [ ] Chạy EXPLAIN cho các truy vấn có tần suất cao hoặc dữ liệu lớn.
+- [ ] Tạo bộ dữ liệu đại diện để benchmark; không kết luận hiệu năng từ vài dòng dữ liệu demo.
+
+### 4.2. Index cần đánh giá
+
+Các index dưới đây là **ứng viên cần kiểm chứng**, không phải danh sách bắt buộc phải thêm:
+
+| Bảng / nhóm dữ liệu | Index cần đánh giá | Truy vấn mục tiêu |
+|---|---|---|
+| `users` | Unique email/username hiện có | Đăng nhập, kiểm tra trùng |
+| `questions` | `(status, prize_level)`, hoặc `(category_id, difficulty, status)` | Lọc câu hỏi theo trạng thái, mức thưởng, danh mục |
+| `games` | `(user_id, status, started_at)` hoặc biến thể phù hợp | Lịch sử game, game đang chơi |
+| `game_questions` | Unique `(game_id, question_id)` hiện có | Lấy câu hỏi của một game, kiểm tra quan hệ |
+| `game_answers` | Index theo `game_id` và cột sort/filter thực tế | Chi tiết câu trả lời của game |
+| `game_lifelines` | Unique `(game_id, lifeline_type)` hiện có | Tra cứu quyền trợ giúp đã dùng |
+| Bảng AI question | Index theo status/created_at/category nếu query thực tế cần | Admin duyệt và lọc câu hỏi AI |
+
+- [ ] Kiểm tra index trùng lặp hoặc index không được sử dụng.
+- [ ] Đánh giá thứ tự cột trong composite index dựa trên điều kiện truy vấn.
+- [ ] Cân nhắc chi phí ghi dữ liệu và dung lượng lưu trữ khi thêm index.
+- [ ] Đánh giá `ORDER BY RAND()` bằng benchmark; chỉ thay đổi nếu có bằng chứng bottleneck.
+- [ ] Kiểm tra N+1 query và truy vấn lấy dữ liệu dư thừa.
+- [ ] Không cache để che giấu một truy vấn SQL thiết kế chưa tốt.
+
+### 4.3. Tiêu chí hoàn thành Database Performance
+
+- [ ] Có danh sách truy vấn mục tiêu và lý do tối ưu.
+- [ ] Có EXPLAIN trước/sau cho từng truy vấn được tối ưu.
+- [ ] Có số liệu benchmark trước/sau trên cùng dataset và điều kiện.
+- [ ] Migration index chạy được trên DB mới và DB đã có dữ liệu.
+- [ ] Không phá vỡ PK/FK/unique hoặc luồng nghiệp vụ.
+- [ ] Cập nhật ERD và tài liệu database sau khi schema thay đổi.
+
+---
+
+## 5. SOLID, Design Patterns và cấu trúc backend
+
+> Mục tiêu là giảm coupling, dễ kiểm thử và mở rộng. Không refactor toàn bộ hệ thống chỉ để áp dụng đủ tên pattern.
+
+### 5.1. SOLID
+
+- [ ] **S — Single Responsibility:** tách trách nhiệm xác minh Google, gửi email, tạo/kiểm tra OTP và truy cập database khỏi một service quá lớn.
+- [ ] **O — Open/Closed:** có thể bổ sung phương thức đăng nhập mới mà không sửa quá nhiều logic hiện hữu.
+- [ ] **L — Liskov Substitution:** các implementation provider thay thế được nhau theo contract đã định nghĩa.
+- [ ] **I — Interface Segregation:** module chỉ phụ thuộc vào contract cần thiết, không tạo interface quá lớn.
+- [ ] **D — Dependency Inversion:** service nghiệp vụ phụ thuộc abstraction/contract thay vì khởi tạo trực tiếp SDK hoặc infrastructure.
+- [ ] Viết test chứng minh các module có thể thay provider bằng mock/fake.
+
+### 5.2. Design Patterns nên cân nhắc
+
+| Pattern | Vị trí áp dụng dự kiến | Mục đích |
+|---|---|---|
+| Strategy | Email/password và Google authentication | Tách cách xác thực theo provider |
+| Adapter | Google, email provider, Gemini | Cô lập SDK bên ngoài khỏi business logic |
+| Repository | Auth/user/game/question data access | Tách SQL khỏi nghiệp vụ khi cần |
+| Dependency Injection | Auth/email/AI services | Dễ thay implementation và mock khi test |
+| Factory | Khởi tạo provider theo cấu hình nếu thực sự có nhiều implementation | Tập trung khởi tạo object |
+| Observer / Event-driven | Các sự kiện như user registered hoặc AI job completed nếu có nhiều consumer | Giảm phụ thuộc trực tiếp giữa module |
+
+- [ ] Chọn một module có phạm vi rõ (ưu tiên Auth) để refactor thử.
+- [ ] Viết test trước/sau refactor để đảm bảo không đổi hành vi.
+- [ ] Không tạo interface/factory/abstract class nếu chỉ có một implementation và không có nhu cầu thay thế.
+- [ ] Giữ controller mỏng; validation ở boundary; business logic trong service; SQL ở repository khi cấu trúc thực sự cần.
+
+### 5.3. Cấu trúc tham khảo — không bắt buộc chuyển đổi ngay
+
+```text
+backend/src/
+├── modules/
+│   ├── auth/
+│   │   ├── controllers/
+│   │   ├── services/
+│   │   ├── repositories/
+│   │   ├── strategies/
+│   │   └── validators/
+│   ├── email/
+│   │   ├── services/
+│   │   └── providers/
+│   ├── game/
+│   ├── questions/
+│   └── users/
+├── infrastructure/
+│   ├── database/
+│   ├── redis/
+│   ├── queue/
+│   ├── google/
+│   └── gemini/
+└── shared/
+    ├── middleware/
+    ├── errors/
+    └── utils/
+```
+
+---
+
+## 6. Automated Test và xác minh tích hợp
+
+### 6.1. Test cần bổ sung sau review2
+
+- [ ] Profile: cập nhật username/email không làm mất avatar.
+- [ ] Profile: đổi avatar, xóa avatar, input sai kiểu và email trùng.
+- [ ] Migration: DB sạch, DB hiện hữu, dữ liệu trùng, dữ liệu orphan.
+- [ ] Composite FK: không thể ghi `game_answers` cho question không thuộc game.
+- [ ] AI: input sai kiểu, output sai schema, Gemini lỗi, retry và transaction rollback.
+- [ ] Auth: register, email verification, login, forgot password, reset password.
+- [ ] Google: ID token hợp lệ/không hợp lệ, audience sai, token hết hạn và account linking.
+- [ ] Redis: TTL, reconnect, key expiration và rate limit chia sẻ.
+- [ ] BullMQ: retry, failed job, duplicate job, worker restart và job timeout.
+- [ ] Game: start, answer đúng/sai, timeout, lifelines, stop, history và ranking.
+- [ ] Authorization: user không thể xem/sửa dữ liệu của user khác; user thường không gọi được admin API.
+
+### 6.2. Test end-to-end
+
+- [ ] Register → nhận email OTP → verify → login.
+- [ ] Forgot password → nhận OTP → verify → đặt mật khẩu mới → login lại.
+- [ ] Google Sign-In → backend verify token → nhận app JWT → gọi API bảo vệ.
+- [ ] Start game → answer → lifeline → timeout/stop → history/detail.
+- [ ] Admin tạo/duyệt/từ chối câu hỏi AI → câu hỏi được đưa vào đúng ngân hàng.
+- [ ] Kiểm thử mất mạng, server lỗi, Redis lỗi, email provider lỗi và retry trên mobile.
+
+### 6.3. Bằng chứng phải lưu
+
+- [ ] Kết quả `npm test` và test integration.
+- [ ] Log migration và kết quả kiểm tra constraint.
+- [ ] Ảnh/Postman collection hoặc API test report.
+- [ ] EXPLAIN và bảng benchmark trước/sau.
+- [ ] Sequence diagram cho email OTP, reset password, Google login và AI background job.
+- [ ] ERD mới và sơ đồ kiến trúc backend.
+- [ ] Ghi rõ môi trường, phiên bản và commit đã test.
+
+---
+
+## 7. Thứ tự triển khai đề xuất
+
+| Giai đoạn | Công việc | Mức ưu tiên | Lý do |
+|---|---|---|---|
+| 0 | Sửa PROFILE-REV-001 và kiểm chứng migration DB-REV-003 | P1/P2 | Xử lý finding đã phát hiện, tránh mất dữ liệu và lỗi migration |
+| 1 | Hoàn thiện test backend/game/AI và xác minh MySQL | P1 | Có nền tảng an toàn trước khi thêm tính năng |
+| 2 | Thiết kế schema và triển khai email verification + forgot password OTP | P1 | Nền tảng bảo mật tài khoản |
+| 3 | Google Login và account linking | P1 | Mở rộng phương thức đăng nhập trên nền auth đã ổn định |
+| 4 | Redis cho OTP/rate limit và BullMQ cho email | P2 | Giảm tải request và chia sẻ trạng thái giữa instance |
+| 5 | Đánh giá AI generation background job | P2 | Chỉ triển khai nếu thời gian xử lý ảnh hưởng trải nghiệm |
+| 6 | EXPLAIN, benchmark và tối ưu index/query | P2 | Tối ưu theo số liệu thực tế |
+| 7 | Refactor Auth theo SOLID/Strategy/Adapter/Repository | P2 | Tăng khả năng bảo trì sau khi behavior đã có test |
+| 8 | Đánh giá Kafka | P3 / Later | Chỉ khi có nhu cầu event streaming thực sự |
+
+### Không nên làm ngay
+
+- Không thêm Kafka chỉ để có thêm công nghệ trong đồ án.
+- Không đưa tất cả dữ liệu vào Redis; Redis không thay thế MySQL.
+- Không tạo index cho mọi cột.
+- Không refactor toàn bộ backend cùng lúc với thay đổi nghiệp vụ.
+- Không tự động merge tài khoản Google và email chỉ dựa trên chuỗi email.
+- Không lưu OTP/password/token dạng plaintext.
+- Không đánh dấu tính năng hoàn tất nếu chỉ mới viết code mà chưa test.
+
+---
+
+## 8. Definition of Done chung
+
+Một task chỉ được đánh dấu hoàn thành khi:
+
+1. Có thay đổi code/schema đúng yêu cầu.
+2. Có xử lý lỗi và validate input.
+3. Có test cho trường hợp thành công và thất bại.
+4. Có migration an toàn nếu thay đổi database.
+5. Có cập nhật tài liệu/API/ERD nếu cần.
+6. Có kết quả test thực tế và commit SHA để đối chiếu.
+7. Không làm hỏng các luồng game, AI, profile và authentication hiện có.
+
+## 9. Thông tin review
+
+- **Review gần nhất:** `f9300f5248b6a78e9219e467443404517757a883` — `review2`.
+- **Phạm vi:** static review trên mã nguồn GitHub.
+- **Giới hạn:** Không tự suy diễn runtime PASS nếu chưa chạy backend, MySQL, mobile hoặc test tích hợp.
+- **Cập nhật tài liệu:** Sau mỗi đợt sửa, cập nhật trạng thái task, commit SHA, file liên quan và kết quả test.
