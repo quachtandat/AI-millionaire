@@ -1,123 +1,166 @@
-# AI Millionaire — Review Task
+# AI Millionaire — Review Task (Re-review 30/11/2026)
 
-> Phạm vi: review mã nguồn trên nhánh `main` tại thời điểm tạo tài liệu. Đây là checklist review kỹ thuật kết hợp chuẩn bị đồ án tốt nghiệp.
+> Phạm vi: Đối chiếu mã nguồn nhánh `main` tại commit `4e3c3a0a9fbd7cca87061d36efbe40de820bb6c9` (30/11/2026) với các findings trong lần review trước.
 >
 > Quy ước:
-> - **Confirmed**: Có bằng chứng trực tiếp trong mã nguồn đã đọc.
-> - **Needs verification**: Có dấu hiệu rủi ro; cần chạy thử hoặc đọc thêm luồng liên quan.
-> - **Improvement**: Đề xuất nâng chất lượng, chưa khẳng định là lỗi.
-> - Không xem việc có script test là bằng chứng test đã chạy hoặc đã đạt.
+> - **Fixed (static review):** Đã thấy thay đổi tương ứng trong mã nguồn; chưa đồng nghĩa đã test runtime.
+> - **Partial:** Đã cải thiện nhưng còn khoảng trống cần xử lý.
+> - **Open:** Vấn đề còn tồn tại theo mã nguồn đã đọc.
+> - **Improvement:** Đề xuất nâng chất lượng, chưa khẳng định là lỗi.
+> - Không đánh dấu PASS nếu chưa chạy kiểm thử thực tế.
 
-## 1. Findings đã xác nhận
+## 1. Tổng quan kết quả re-review
 
-### [P1] Giới hạn và kiểm tra đầu vào khi sinh câu hỏi AI
-- **File:** `backend/src/controllers/ai-question.controller.js`
-- **Hiện trạng:** Controller chỉ kiểm tra các trường có truthy value. Chưa kiểm tra `count` là số nguyên dương có giới hạn; `difficulty`, `prize_level`, `category_id` cũng chưa được validate đầy đủ tại lớp API.
-- **Ảnh hưởng:** Request sai kiểu hoặc số lượng quá lớn có thể làm tăng chi phí AI, thời gian xử lý và dữ liệu không hợp lệ.
-- **Hướng xử lý:** Dùng schema validation (ví dụ Zod/Joi/express-validator); ép kiểu có kiểm soát; giới hạn count; xác nhận difficulty và prize level hợp lệ; trả HTTP 400 kèm lỗi theo field.
-- **Kiểm thử:** count = 0, -1, chuỗi, số vượt giới hạn; difficulty không hợp lệ; category không tồn tại; prize_level ngoài 1–15.
+### 1.1. Các vấn đề đã được khắc phục hoặc cải thiện
 
-### [P1] Lưu batch câu hỏi AI chưa có transaction
-- **File:** `backend/src/services/ai-question.service.js`, hàm `saveAIQuestions`
-- **Hiện trạng:** Các câu hỏi được INSERT lần lượt bằng `pool.query`. Nếu một câu ở giữa batch lỗi (trùng câu, validation, lỗi DB), các câu đã insert trước đó vẫn còn.
-- **Ảnh hưởng:** Một lần sinh batch có thể chỉ lưu được một phần, gây dữ liệu không nhất quán với kết quả API.
-- **Hướng xử lý:** Dùng một connection + transaction cho toàn batch; rollback nếu bất kỳ câu nào lỗi. Nếu chủ đích cho phép lưu một phần, cần thiết kế response thể hiện rõ từng câu thành công/thất bại.
-- **Kiểm thử:** Cố tình làm câu thứ 2 hoặc 3 không hợp lệ và xác nhận rollback đúng theo chính sách đã chọn.
+| Finding lần trước | Trạng thái hiện tại | Bằng chứng / ghi chú |
+|---|---|---|
+| Lưu batch câu hỏi AI không có transaction | **Fixed (static review)** | `ai-question.service.js` dùng transaction, commit và rollback cho batch |
+| Retry Gemini không thống nhất | **Fixed (static review)** | Retry/backoff được tổ chức nhất quán hơn, giới hạn tối đa 5 lần |
+| CORS mở mọi origin | **Fixed (static review)** | `app.js` dùng allowlist từ `CORS_ORIGINS` |
+| Timer chỉ dựa vào client | **Fixed / improved** | Backend lưu mốc thời gian và kiểm tra timeout khi xử lý câu trả lời |
+| Không kiểm tra câu hỏi approved trước khi tạo game | **Fixed / improved** | `startGame` kiểm tra dữ liệu theo level trước khi tạo game |
+| Race condition approve/reject câu hỏi AI | **Fixed / improved** | UPDATE có điều kiện theo trạng thái và kiểm tra affectedRows |
+| Thiếu unique cho câu trả lời game | **Implemented, migration conflict open** | Đã thêm unique `(game_id, question_id)`, nhưng schema và migration đang khai báo cùng index |
 
-### [P2] Logic retry Gemini không khớp số vòng lặp
-- **File:** `backend/src/services/ai-question.service.js`
-- **Hiện trạng:** Vòng lặp cho phép tối đa 5 lần, nhưng chỉ retry lỗi 503 khi `attempt < 3`; lỗi 503 ở lần 3 sẽ bị throw ngay. Vì vậy thực tế tối đa chỉ có 3 lần gọi trong trường hợp 503, không phải 5.
-- **Hướng xử lý:** Thống nhất số lần retry; chỉ retry lỗi tạm thời phù hợp; thêm exponential backoff + jitter và timeout; log status/code nhưng không log dữ liệu nhạy cảm.
-- **Kiểm thử:** Mock lỗi 503 liên tiếp 1, 2, 3, 4 lần; xác nhận số lần gọi và thời gian chờ.
+### 1.2. Những cải thiện tích cực khác
 
-### [P2] CORS đang mở cho mọi origin
-- **File:** `backend/src/app.js`
-- **Hiện trạng:** `app.use(cors())` không cấu hình allowlist origin.
-- **Ảnh hưởng:** Chính sách truy cập từ trình duyệt rộng hơn mức cần thiết khi triển khai.
-- **Hướng xử lý:** Đọc danh sách origin từ environment; chỉ cho phép domain cần thiết theo môi trường. Lưu ý CORS không thay thế authentication/authorization.
-- **Kiểm thử:** Origin hợp lệ được chấp nhận; origin không nằm trong allowlist bị từ chối.
+- Có rate limit cho một số endpoint nhạy cảm.
+- Đăng ký có validation tốt hơn so với lần review trước.
+- Upload avatar có kiểm tra chữ ký/định dạng file thay vì chỉ tin MIME type.
+- Backend tiếp tục có cấu trúc routes/controllers/services/middleware tương đối rõ.
+- Các truy vấn SQL đã đọc sử dụng parameterized query.
+- Các luồng game quan trọng có transaction/row locking và kiểm tra quyền sở hữu.
+- API AI được giới hạn cho người dùng có quyền phù hợp; quy trình câu hỏi AI theo hướng draft/review.
 
-### [P2] Thời gian đếm ngược phía mobile dùng đồng hồ cục bộ
-- **File:** `mobile/src/screens/game/GameScreen.js`
-- **Hiện trạng:** Mỗi lần effect chạy theo `currentQuestion?.id`, thời gian được khởi tạo từ `Date.now()` và đếm 60 giây phía client. Backend có lưu `question_started_at` và tính `response_time_seconds`, nhưng màn hình không dùng timestamp từ server để đồng bộ bộ đếm.
-- **Ảnh hưởng:** Khi app bị đưa xuống nền, màn hình được mount lại hoặc thiết bị có độ trễ, thời gian hiển thị có thể lệch với thời gian thực phía server.
-- **Hướng xử lý:** Backend trả `questionStartedAt` hoặc `expiresAt`; client tính thời gian còn lại từ mốc server. Backend tiếp tục là nguồn quyết định timeout.
-- **Kiểm thử:** Đưa app xuống nền 20 giây rồi quay lại; reload màn hình; gửi answer sát hạn; gửi timeout trễ.
+## 2. Findings còn mở — cần ưu tiên xử lý
 
-### [P2] Chưa kiểm tra số lượng câu hỏi khả dụng trước khi tạo game
-- **File:** `backend/src/services/game.service.js`
-- **Hiện trạng:** `startGame` chọn tuần tự một câu hỏi cho từng level 1–15; nếu không tìm thấy câu hỏi đúng `prize_level`, `difficulty` và `status='approved'`, hàm throw và rollback.
-- **Ảnh hưởng:** Người chơi không thể bắt đầu game nếu ngân hàng thiếu ít nhất một level phù hợp; lỗi chỉ xuất hiện lúc bắt đầu.
-- **Hướng xử lý:** Có API/health check thống kê số câu hỏi approved theo level; kiểm tra đủ dữ liệu trước khi tạo game và trả lỗi thân thiện, chỉ rõ level thiếu.
-- **Kiểm thử:** Thiếu câu hỏi ở level 1, level giữa và level 15; xác nhận game không bị tạo dở dang.
+### [P1] DB-REV-001 — Migration tạo unique index có thể bị trùng
 
-## 2. Rủi ro cần xác minh thêm
+- **Files:**
+  - `backend/migrations/db.sql`
+  - `backend/migrations/20261126_game_answer_unique.sql`
+  - `database/ai_millionaire_game_answers.sql`
+- **Hiện trạng:** Schema hiện tại đã khai báo unique index `unique_game_answer_question` trên `(game_id, question_id)`; migration riêng cũng thêm index cùng tên.
+- **Rủi ro:** Nếu quy trình khởi tạo database chạy schema mới rồi chạy tiếp migration này, MySQL có thể báo duplicate key name.
+- **Hướng xử lý:**
+  1. Chọn rõ quy trình cho database mới và database đã tồn tại.
+  2. Nếu schema mới đã có index thì không chạy migration thêm lần nữa; hoặc viết migration có kiểm tra index tồn tại trước khi tạo.
+  3. Đồng bộ schema trong `database/` và `backend/migrations/`.
+- **Kiểm thử:** Tạo DB mới từ schema; chạy toàn bộ migration theo đúng thứ tự; chạy lại migration theo chính sách idempotent đã chọn; xác nhận không lỗi và index chỉ tồn tại một lần.
 
-### [P2] Cạnh tranh khi duyệt/từ chối câu hỏi AI
-- **File:** `backend/src/services/ai-question.service.js`, `approveAIQuestion`, `rejectAIQuestion`
-- **Dấu hiệu:** Đọc trạng thái hiện tại rồi mới UPDATE; chưa thấy transaction/conditional update bảo đảm trạng thái vẫn là draft tại thời điểm ghi.
-- **Cần xác minh:** Hai admin hoặc hai request approve/reject đồng thời có thể ghi đè trạng thái hay không.
-- **Đề xuất:** UPDATE có điều kiện `WHERE id = ? AND source = 'ai' AND status = 'draft'`; kiểm tra affectedRows; cân nhắc transaction.
+### [P2] AI-REV-001 — Validation dữ liệu AI chưa chặt ở kiểu dữ liệu và độ dài
 
-### [P2] Hiệu năng chọn câu hỏi ngẫu nhiên
-- **File:** `backend/src/services/game.service.js`
-- **Dấu hiệu:** Dùng `ORDER BY RAND() LIMIT 1` khi chọn câu hỏi.
-- **Cần xác minh:** Hiệu năng với số lượng câu hỏi lớn và chỉ mục hiện có.
-- **Đề xuất:** Benchmark với dữ liệu mô phỏng; cân nhắc chiến lược random phù hợp và composite index theo `status, prize_level, difficulty`.
+- **Files:** `backend/src/controllers/ai-question.controller.js`, `backend/src/services/ai-question.service.js`
+- **Hiện trạng:** Đã có kiểm tra các trường đầu vào và cấu trúc câu hỏi AI tốt hơn. Tuy nhiên, việc ép kiểu như `Number(count)`/`Number(prize_level)` có thể chấp nhận input không đúng kiểu mong muốn; output AI vẫn cần kiểm tra nghiêm ngặt kiểu string, nội dung rỗng và giới hạn độ dài.
+- **Ảnh hưởng:** Dữ liệu bất thường có thể lọt vào database hoặc làm tăng chi phí/thời gian xử lý.
+- **Hướng xử lý:** Dùng schema validation; chỉ nhận đúng kiểu dữ liệu; giới hạn count, độ dài câu hỏi/đáp án/giải thích; validate option A-D và đáp án đúng; từ chối output sai thay vì tự chuyển đổi tùy tiện.
+- **Kiểm thử:** count là chuỗi, số thập phân, số âm, quá giới hạn; question/options null hoặc number; chuỗi rỗng; nội dung quá dài; thiếu option; đáp án ngoài A-D.
 
-### [P2] Tính toàn vẹn câu trả lời theo mỗi câu trong game
-- **File:** `backend/migrations/db.sql`, `backend/src/services/game.service.js`
-- **Dấu hiệu:** Bảng `game_answers` chưa khai báo unique constraint cho cặp `(game_id, question_id)`; service có transaction và khóa dòng game khi trả lời.
-- **Cần xác minh:** Các request lặp, retry do mất mạng, hoặc các luồng timeout/answer đồng thời có thể tạo bản ghi trùng trong mọi trường hợp hay không.
-- **Đề xuất:** Xây dựng idempotency hoặc unique constraint phù hợp với nghiệp vụ; kiểm tra ảnh hưởng tới chế độ practice.
+### [P2] AUTH-REV-001 — Validation cập nhật hồ sơ người dùng chưa đầy đủ
 
-### [P2] Bảo vệ dữ liệu và validation đăng ký
-- **File:** `backend/src/controllers/auth.controller.js`, `backend/src/services/auth.service.js`
-- **Hiện trạng đã thấy:** Có bcrypt hash mật khẩu và unique constraint username/email ở DB. Controller mới kiểm tra các trường bắt buộc.
-- **Cần xác minh:** Độ dài/định dạng email, độ mạnh mật khẩu, trim/lowercase email, giới hạn request và xử lý đăng ký đồng thời.
-- **Đề xuất:** Chuẩn hóa email/username; chính sách mật khẩu; rate limit login/register; xử lý duplicate key từ DB rõ ràng.
+- **File:** `backend/src/services/user.service.js`
+- **Hiện trạng:** Hàm `updateUserProfile` kiểm tra user tồn tại và email trùng, nhưng cần bổ sung kiểm tra kiểu dữ liệu, định dạng, độ dài và chuẩn hóa username/email.
+- **Hướng xử lý:** Validate tại API boundary; trim dữ liệu; chuẩn hóa email; giới hạn độ dài; xử lý duplicate key từ DB; chỉ cho phép cập nhật các field nằm trong allowlist.
+- **Kiểm thử:** Email sai định dạng, username/email quá dài, giá trị null/số/object, email trùng và request cập nhật field không được phép.
 
-### [P2] Kiểm tra hợp đồng dữ liệu API mobile/backend
-- **Files:** `mobile/src/services/game.service.js`, backend game controller/service
-- **Hiện trạng đã thấy:** Mobile gửi `expectedLevel` khi trả lời và timeout. Service kiểm tra expectedLevel khi có truyền vào.
-- **Cần xác minh:** Tất cả luồng game (millionaire/practice), resume game và retry request có cùng shape dữ liệu và xử lý stale response nhất quán hay không.
+### [P2] SEC-REV-001 — Rate limiter lưu bộ đếm trong memory
 
-## 3. Checklist kiểm tra tiếp theo
+- **File:** `backend/src/middleware/rate-limit.middleware.js`
+- **Hiện trạng:** Bộ đếm được lưu bằng `Map` trong tiến trình Node.js.
+- **Ảnh hưởng:** Restart server sẽ xóa lịch sử; nhiều instance sẽ có quota riêng, không chia sẻ giới hạn.
+- **Hướng xử lý:** Với demo một instance có thể chấp nhận tạm thời; nếu triển khai nhiều instance, dùng Redis hoặc shared store. Bổ sung dọn dữ liệu hết hạn để tránh Map tăng liên tục.
+- **Kiểm thử:** Gửi vượt ngưỡng; restart server; chạy nhiều instance; xác nhận hành vi đúng với chính sách đã chọn.
 
-- [ ] Đọc toàn bộ routes/controllers/services của backend, đặc biệt lifelines, smart practice, ranking, statistics, profile và upload.
-- [ ] Đọc Redux slices, reducers, thunks và các màn hình mobile liên quan để kiểm tra state lifecycle, loading/error, navigation và xử lý request lặp.
-- [ ] Kiểm tra các file migration/schema trong `database/` có đồng bộ với `backend/migrations/db.sql` không.
-- [ ] Kiểm tra ERD `database/erd.png` đối chiếu khóa chính, khóa ngoại, cardinality và index.
-- [ ] Tìm và đọc toàn bộ test files; chạy test nếu có môi trường phù hợp. Chưa kết luận coverage khi chưa chạy.
-- [ ] Kiểm tra cấu hình môi trường, secrets, upload file, logging, error handling và deployment.
-- [ ] Thực hiện test luồng end-to-end: register/login → start game → answer đúng/sai → lifelines → timeout → stop → history/detail/ranking.
-- [ ] Test AI: generate → validate → draft → approve/reject → xuất hiện trong ngân hàng câu hỏi.
-- [ ] Chuẩn bị bằng chứng đồ án: use case, sequence, ERD, kiến trúc hệ thống, ảnh giao diện, API test và bảng test case.
+### [P2] SEC-REV-002 — Giới hạn upload avatar 20 MB còn cao
 
-## 4. Ưu tiên khắc phục
+- **File:** `backend/src/middleware/upload.middleware.js`
+- **Hiện trạng:** Multer sử dụng memory storage và giới hạn file tối đa 20 MB; đã có kiểm tra chữ ký file.
+- **Ảnh hưởng:** Nhiều upload đồng thời có thể tiêu tốn RAM đáng kể.
+- **Hướng xử lý:** Hạ giới hạn dung lượng phù hợp avatar (ví dụ 2–5 MB); kiểm tra kích thước ảnh và dimension; cân nhắc stream hoặc lưu trữ ngoài nếu tải tăng.
+- **Kiểm thử:** File vượt giới hạn, file giả MIME, file sai signature, ảnh kích thước quá lớn và nhiều upload đồng thời.
 
-1. **P1:** Validation đầu vào AI; transaction khi lưu batch AI.
-2. **P2:** CORS allowlist; đồng bộ timer; kiểm tra đủ câu hỏi trước khi start; retry Gemini.
-3. **P2:** Race condition duyệt câu hỏi; idempotency câu trả lời; hiệu năng random query.
-4. **P3:** Chuẩn hóa auth validation, logging, tài liệu API, test automation và tài liệu bảo vệ.
+### [P2] DB-REV-002 — Chưa ràng buộc cặp game/question bằng khóa ngoại kép
 
-## 5. Nguồn mã đã kiểm tra
+- **Files:** `backend/migrations/db.sql`, bảng `game_answers` và `game_questions`
+- **Hiện trạng:** `game_answers` có FK riêng tới game và question, cùng unique `(game_id, question_id)`; chưa có ràng buộc DB bảo đảm cặp này tồn tại trong `game_questions`.
+- **Ảnh hưởng:** Database vẫn có thể nhận một câu hỏi hợp lệ nhưng không thuộc game tương ứng nếu có đường ghi dữ liệu bỏ qua service.
+- **Hướng xử lý:** Cân nhắc composite FK từ `game_answers(game_id, question_id)` tới `game_questions(game_id, question_id)` sau khi xác nhận kiểu dữ liệu, unique key và thứ tự tạo bảng. Nếu không áp dụng, ghi rõ invariant được bảo vệ ở service và test.
+- **Kiểm thử:** Thử insert answer với question không được gán cho game; DB phải từ chối hoặc service phải chặn trong mọi luồng ghi.
 
-- [AI question service](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/services/ai-question.service.js)
+### [P1 — readiness] TEST-REV-001 — Chưa có bằng chứng test tự động
+
+- **Files:** `backend/package.json` và toàn bộ backend/mobile
+- **Hiện trạng:** Backend có script `node --test`, nhưng lần review này chưa tìm thấy test suite có ý nghĩa tương ứng và chưa chạy được test. Trạng thái CI/workflow cũng chưa cung cấp bằng chứng test pass.
+- **Lưu ý:** Đây là thiếu bằng chứng kiểm thử, không phải bằng chứng chắc chắn ứng dụng có lỗi runtime.
+- **Hướng xử lý:** Bổ sung test cho auth, AI generation/approval, start game, answer/timeout, lifelines, practice và profile. Mock Gemini và database khi cần; thêm integration test cho các transaction quan trọng.
+- **Kiểm thử tối thiểu:** Chạy `npm test`; lưu kết quả; bổ sung test cho các case lỗi và request đồng thời.
+
+## 3. Improvement — chưa phải lỗi xác nhận
+
+### [P3] PERF-REV-001 — Đánh giá hiệu năng ORDER BY RAND()
+
+- **Files:** `backend/src/services/game.service.js`, `backend/src/services/practice.service.js`
+- **Hiện trạng:** Có sử dụng `ORDER BY RAND()` để chọn câu hỏi.
+- **Đề xuất:** Benchmark với số lượng câu hỏi lớn trước khi thay đổi; cân nhắc chiến lược random và index phù hợp nếu có bằng chứng hiệu năng là vấn đề.
+
+### [P3] DB-REV-003 — Rà soát index theo truy vấn thực tế
+
+- **Phạm vi:** Các bảng game, questions, game_questions, game_answers, users và bảng lịch sử/thống kê.
+- **Đề xuất:** Đối chiếu các truy vấn WHERE/JOIN/ORDER BY với index; dùng EXPLAIN trên dữ liệu đại diện; tránh thêm index chỉ dựa trên phỏng đoán.
+
+## 4. Checklist xác minh sau khi sửa
+
+- [ ] DB-REV-001: Tạo DB mới và chạy toàn bộ migration theo đúng quy trình; xác nhận không duplicate index.
+- [ ] AI-REV-001: Test input sai kiểu, dữ liệu rỗng/quá dài và output AI không hợp lệ.
+- [ ] AUTH-REV-001: Test cập nhật profile với email/username sai định dạng, quá dài, trùng và field không được phép.
+- [ ] SEC-REV-001: Test rate limit, restart và nhiều instance (nếu deployment có nhiều instance).
+- [ ] SEC-REV-002: Test file quá lớn, file giả định dạng và upload đồng thời.
+- [ ] DB-REV-002: Test không thể ghi câu trả lời cho câu hỏi không thuộc game.
+- [ ] TEST-REV-001: Bổ sung test suite và chạy `npm test`; ghi lại kết quả thực tế.
+- [ ] E2E: register/login → start game → answer đúng/sai → lifelines → timeout → stop → history/detail/ranking.
+- [ ] AI flow: generate → validate → draft → approve/reject → xuất hiện trong ngân hàng câu hỏi.
+- [ ] Kiểm tra mobile: loading/error state, mất mạng, retry request, resume game và stale response.
+- [ ] Đối chiếu ERD với schema thực tế: PK, FK, cardinality, unique và index.
+- [ ] Chuẩn bị bằng chứng đồ án: use case, sequence, ERD, kiến trúc, ảnh giao diện, API test và bảng test case.
+
+## 5. Thứ tự triển khai đề xuất
+
+1. **DB-REV-001:** Sửa xung đột schema/migration trước để tránh lỗi khi cài đặt database.
+2. **AI-REV-001:** Hoàn thiện validation đầu vào và output AI.
+3. **AUTH-REV-001:** Hoàn thiện validation cập nhật profile.
+4. **SEC-REV-002:** Hạ giới hạn upload avatar và bổ sung kiểm tra ảnh.
+5. **DB-REV-002:** Tăng cường toàn vẹn quan hệ game/question ở DB hoặc chứng minh invariant bằng test.
+6. **TEST-REV-001:** Viết và chạy test tự động cho các luồng nghiệp vụ quan trọng.
+7. **SEC-REV-001:** Chuyển rate limiter sang shared store nếu cần chạy nhiều instance; nếu chỉ demo một instance, ghi rõ giới hạn triển khai.
+8. **PERF-REV-001 / DB-REV-003:** Benchmark và tối ưu sau khi có số liệu.
+
+## 6. Phạm vi và giới hạn lần review
+
+- Đã thực hiện review tĩnh trên mã nguồn nhánh `main` tại commit nêu ở đầu tài liệu.
+- Chưa chạy backend, mobile/Expo hoặc MySQL trong môi trường thực tế.
+- Chưa xác nhận hành vi trên thiết bị Android/iOS.
+- Chưa đánh dấu các mục là PASS khi chưa có kết quả test.
+- Kết quả này là đánh giá mã nguồn tại commit đã nêu; nếu có commit mới, cần re-review phần thay đổi.
+
+## 7. Nguồn mã chính đã kiểm tra
+
 - [AI question controller](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/controllers/ai-question.controller.js)
+- [AI question service](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/services/ai-question.service.js)
 - [Game service](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/services/game.service.js)
-- [Game screen](https://github.com/quachtandat/AI-millionaire/blob/main/mobile/src/screens/game/GameScreen.js)
 - [App setup / CORS](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/app.js)
+- [Rate limit middleware](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/middleware/rate-limit.middleware.js)
+- [Upload middleware](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/middleware/upload.middleware.js)
+- [User service](https://github.com/quachtandat/AI-millionaire/blob/main/backend/src/services/user.service.js)
 - [Database schema](https://github.com/quachtandat/AI-millionaire/blob/main/backend/migrations/db.sql)
+- [Game answer unique migration](https://github.com/quachtandat/AI-millionaire/blob/main/backend/migrations/20261126_game_answer_unique.sql)
 
-## 6. Bộ tài liệu review
+## 8. Bộ tài liệu review
 
-- [REVIEW_REPORT.md](REVIEW_REPORT.md) — báo cáo tổng thể.
-- [FRONTEND_REVIEW.md](FRONTEND_REVIEW.md) — review mobile/frontend.
-- [BACKEND_REVIEW.md](BACKEND_REVIEW.md) — review API và nghiệp vụ backend.
-- [DATABASE_REVIEW.md](DATABASE_REVIEW.md) — review schema, quan hệ và ERD.
-- [SECURITY_REVIEW.md](SECURITY_REVIEW.md) — review bảo mật.
-- [TESTING_REVIEW.md](TESTING_REVIEW.md) — test cases và chiến lược kiểm thử.
-- [DEFENSE_PREPARATION.md](DEFENSE_PREPARATION.md) — câu hỏi và gợi ý trả lời bảo vệ.
-
-> Lưu ý: Các test case trong TESTING_REVIEW.md là kế hoạch kiểm thử, không phải kết quả đã chạy. Các mục đánh dấu Needs verification cần được kiểm tra runtime hoặc đọc thêm file liên quan trước khi coi là lỗi xác nhận.
+- [REVIEW_REPORT.md](REVIEW_REPORT.md)
+- [FRONTEND_REVIEW.md](FRONTEND_REVIEW.md)
+- [BACKEND_REVIEW.md](BACKEND_REVIEW.md)
+- [DATABASE_REVIEW.md](DATABASE_REVIEW.md)
+- [SECURITY_REVIEW.md](SECURITY_REVIEW.md)
+- [TESTING_REVIEW.md](TESTING_REVIEW.md)
+- [DEFENSE_PREPARATION.md](DEFENSE_PREPARATION.md)
