@@ -35,7 +35,7 @@ async function startGame(req, res) {
 
         console.error("START GAME ERROR:", error);
 
-        return res.status(500).json({
+        return res.status(error.message?.startsWith("Thiếu câu hỏi đã duyệt") ? 409 : 500).json({
             success: false,
             message: error.message || "Không thể bắt đầu game"
         });

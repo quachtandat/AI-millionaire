@@ -42,7 +42,7 @@ export default function GameScreen({ navigation }) {
 
   useEffect(() => {
     if (!currentQuestion?.id || game?.status !== 'playing') return undefined;
-    const questionStartedAt = Date.now();
+    const questionStartedAt = Number(currentQuestion.questionStartedAtMs) || Date.now();
     let timeoutRequestPending = false;
     let retryTimeoutAt = 0;
     const updateTimer = () => {

@@ -9,18 +9,24 @@ async function register(req, res) {
             password
         } = req.body;
 
-        // Validate input
-        if (!username || !email || !password) {
+        const normalizedUsername = typeof username === "string" ? username.trim() : "";
+        const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+        const validationErrors = {};
+        if (normalizedUsername.length < 3 || normalizedUsername.length > 50) validationErrors.username = "Must be 3–50 characters";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 100) validationErrors.email = "Must be a valid email up to 100 characters";
+        if (typeof password !== "string" || password.length < 8 || Buffer.byteLength(password, "utf8") > 72) validationErrors.password = "Must be at least 8 characters and no more than 72 UTF-8 bytes";
+        if (Object.keys(validationErrors).length) {
             return res.status(400).json({
                 success: false,
-                message: "Username, email and password are required"
+                message: "Invalid registration data",
+                errors: validationErrors
             });
         }
 
         // Đăng ký user
         const user = await authService.registerUser(
-            username,
-            email,
+            normalizedUsername,
+            normalizedEmail,
             password
         );
 
@@ -31,7 +37,7 @@ async function register(req, res) {
         });
 
     } catch (error) {
-        console.error(error);
+        if (error.code !== "ER_DUP_ENTRY") console.error("Registration failed:", error.code || error.message);
 
         return res.status(400).json({
             success: false,
@@ -48,7 +54,7 @@ async function login(req, res) {
         } = req.body;
 
         // Validate input
-        if (!email || !password) {
+        if (typeof email !== "string" || !email.trim() || typeof password !== "string" || !password) {
             return res.status(400).json({
                 success: false,
                 message: "Email and password are required"
@@ -57,7 +63,7 @@ async function login(req, res) {
 
         // Login
         const result = await authService.loginUser(
-            email,
+            email.trim().toLowerCase(),
             password
         );
 
@@ -68,7 +74,7 @@ async function login(req, res) {
         });
 
     } catch (error) {
-        console.error(error);
+        if (error.message !== "Invalid email or password") console.error("Login failed:", error.code || error.message);
 
         return res.status(401).json({
             success: false,

@@ -1,4 +1,5 @@
 const aiQuestionService = require("../services/ai-question.service");
+const pool = require("../config/db");
 
 async function generateQuestions(req, res) {
     try {
@@ -12,47 +13,31 @@ async function generateQuestions(req, res) {
             category_id
         } = req.body;
 
-        if (!topic) {
-            return res.status(400).json({
-                success: false,
-                message: "topic is required"
-            });
-        }
+        const errors = {};
+        if (typeof topic !== "string" || !topic.trim() || topic.trim().length > 200) errors.topic = "Must be a non-empty string up to 200 characters";
+        if (!["easy", "medium", "hard"].includes(difficulty)) errors.difficulty = "Must be easy, medium or hard";
+        const parsedLevel = Number(prize_level);
+        if (!Number.isInteger(parsedLevel) || parsedLevel < 1 || parsedLevel > 15) errors.prize_level = "Must be an integer from 1 to 15";
+        const parsedCount = Number(count);
+        if (!Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 10) errors.count = "Must be an integer from 1 to 10";
+        const parsedCategoryId = Number(category_id);
+        if (!Number.isInteger(parsedCategoryId) || parsedCategoryId < 1) errors.category_id = "Must be a positive integer";
+        if (language !== undefined && (typeof language !== "string" || !["vi", "en"].includes(language))) errors.language = "Must be vi or en";
+        if (Object.keys(errors).length) return res.status(400).json({ success: false, message: "Invalid request", errors });
 
-        if (!difficulty) {
-            return res.status(400).json({
-                success: false,
-                message: "difficulty is required"
-            });
-        }
+        const [categories] = await pool.query("SELECT id FROM categories WHERE id = ?", [parsedCategoryId]);
+        if (!categories.length) return res.status(400).json({ success: false, message: "Invalid request", errors: { category_id: "Category does not exist" } });
 
-        if (!prize_level) {
-            return res.status(400).json({
-                success: false,
-                message: "prize_level is required"
-            });
-        }
-
-        if (!count) {
-            return res.status(400).json({
-                success: false,
-                message: "count is required"
-            });
-        }
-
-        if (!category_id) {
-            return res.status(400).json({
-                success: false,
-                message: "category_id is required"
-            });
+        if ((parsedLevel <= 4 && difficulty !== "easy") || (parsedLevel >= 5 && parsedLevel <= 9 && difficulty !== "medium") || (parsedLevel >= 10 && difficulty !== "hard")) {
+            return res.status(400).json({ success: false, message: "difficulty does not match prize_level", errors: { difficulty: "Does not match prize_level" } });
         }
 
         const result =
             await aiQuestionService.generateQuestions({
-                topic,
+                topic: topic.trim(),
                 difficulty,
-                prize_level,
-                count,
+                prize_level: parsedLevel,
+                count: parsedCount,
                 language: language || "vi"
             });
 
@@ -60,9 +45,9 @@ async function generateQuestions(req, res) {
             await aiQuestionService.saveAIQuestions(
                 result.questions,
                 req.user.userId,
-                category_id,
+                parsedCategoryId,
                 difficulty,
-                prize_level
+                parsedLevel
         );
 
         return res.status(201).json({
@@ -73,7 +58,7 @@ async function generateQuestions(req, res) {
 
     } catch (error) {
 
-        console.error(error);
+        console.error("AI generation failed:", error.status || error.code || error.message);
 
         res.status(500).json({
             success: false,

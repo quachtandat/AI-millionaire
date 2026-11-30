@@ -43,6 +43,19 @@ async function startGame(userId) {
     try {
         await connection.beginTransaction();
 
+        const [availableRows] = await connection.query(`
+            SELECT prize_level, COUNT(*) AS question_count
+            FROM questions
+            WHERE status = 'approved'
+              AND (prize_level <= 4 AND difficulty = 'easy'
+                OR prize_level BETWEEN 5 AND 9 AND difficulty = 'medium'
+                OR prize_level BETWEEN 10 AND 15 AND difficulty = 'hard')
+            GROUP BY prize_level
+        `);
+        const countsByLevel = new Map(availableRows.map((row) => [Number(row.prize_level), Number(row.question_count)]));
+        const missingLevels = Array.from({ length: 15 }, (_, index) => index + 1).filter((level) => !countsByLevel.get(level));
+        if (missingLevels.length) throw new Error(`Thiếu câu hỏi đã duyệt ở level: ${missingLevels.join(", ")}`);
+
         // 1. Tạo game mới
         const [gameResult] = await connection.query(
             `
@@ -168,6 +181,7 @@ async function getCurrentQuestion(gameId, userId) {
             c.name AS category_name,
             q.difficulty,
             q.prize_level
+            , UNIX_TIMESTAMP(gq.question_started_at) * 1000 AS question_started_at_ms
 
         FROM games g
 
@@ -213,8 +227,10 @@ async function advancePracticeGame(connection, game, question, gameId, userId, i
     await connection.query(`INSERT INTO game_questions (game_id, question_id, level, order_number, question_started_at)
       VALUES (?, ?, ?, ?, NOW(3))`, [gameId, nextQuestionId, nextLevel, nextLevel]);
     const [nextRows] = await connection.query(`SELECT q.id AS question_id, q.question, q.option_a, q.option_b,
-      q.option_c, q.option_d, q.category_id, c.name AS category_name, q.difficulty, q.prize_level
-      FROM questions q LEFT JOIN categories c ON c.id = q.category_id WHERE q.id = ?`, [nextQuestionId]);
+      q.option_c, q.option_d, q.category_id, c.name AS category_name, q.difficulty, q.prize_level,
+      UNIX_TIMESTAMP(gq.question_started_at) * 1000 AS question_started_at_ms
+      FROM questions q JOIN game_questions gq ON gq.question_id = q.id AND gq.game_id = ? AND gq.level = ?
+      LEFT JOIN categories c ON c.id = q.category_id WHERE q.id = ?`, [gameId, nextLevel, nextQuestionId]);
     await connection.commit();
     return { gameOver: false, isCorrect, gameStatus: "playing", currentLevel: nextLevel,
         totalQuestions: Number(game.total_questions), adaptiveDifficulty: selection.difficulty,
@@ -312,6 +328,14 @@ async function answerCurrentQuestion(gameId, userId, selectedAnswer, expectedLev
         }
 
         const question = questions[0];
+
+        if (Number(question.response_time_seconds) >= 60) {
+            await connection.query("UPDATE games SET status = 'lost', finished_at = NOW() WHERE id = ?", [gameId]);
+            await connection.commit();
+            return { gameOver: true, timedOut: true, isCorrect: false, gameStatus: "lost",
+                currentLevel: Number(game.current_level), currentPrize: Number(game.current_prize),
+                message: "Hết thời gian trả lời câu hỏi." };
+        }
 
         // 5. Kiểm tra đáp án
         const isCorrect =
@@ -443,6 +467,7 @@ async function answerCurrentQuestion(gameId, userId, selectedAnswer, expectedLev
                 c.name AS category_name,
                 q.difficulty,
                 q.prize_level
+                , UNIX_TIMESTAMP(gq.question_started_at) * 1000 AS question_started_at_ms
 
             FROM game_questions gq
 
@@ -501,9 +526,11 @@ async function timeoutGame(gameId, userId, expectedLevel) {
     await connection.beginTransaction();
 
     const [games] = await connection.query(
-      `SELECT id, current_level, current_prize, status
-       FROM games
-       WHERE id = ? AND user_id = ?
+      `SELECT g.id, g.current_level, g.current_prize, g.status,
+              GREATEST(0, TIMESTAMPDIFF(MICROSECOND, gq.question_started_at, NOW(3)) / 1000000) AS elapsed_seconds
+       FROM games g
+       JOIN game_questions gq ON gq.game_id = g.id AND gq.level = g.current_level
+       WHERE g.id = ? AND g.user_id = ?
        FOR UPDATE`,
       [gameId, userId]
     );
@@ -516,6 +543,12 @@ async function timeoutGame(gameId, userId, expectedLevel) {
     if (game.status !== "playing" || Number(game.current_level) !== expectedLevel) {
       await connection.commit();
       return { timedOut: false, gameOver: false, status: game.status, currentLevel: game.current_level, currentPrize: game.current_prize };
+    }
+
+    if (Number(game.elapsed_seconds) < 60) {
+      await connection.commit();
+      return { timedOut: false, gameOver: false, status: game.status, currentLevel: game.current_level,
+        currentPrize: game.current_prize, remainingSeconds: Math.ceil(60 - Number(game.elapsed_seconds)) };
     }
 
     await connection.query(

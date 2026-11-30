@@ -31,10 +31,10 @@ export default function RegisterScreen({ navigation }) {
         <View style={styles.form}>
           <AppInput label="Tên người chơi" accessibilityLabel="Tên người chơi" autoCapitalize="none" value={username} onChangeText={setUsername} placeholder="Tên hiển thị" style={styles.input} editable={!loading} />
           <AppInput label="Email" accessibilityLabel="Email" autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} placeholder="ban@email.com" style={styles.input} editable={!loading} />
-          <AppInput label="Mật khẩu" accessibilityLabel="Mật khẩu" secureTextEntry value={password} onChangeText={setPassword} placeholder="Ít nhất 6 ký tự" style={styles.input} editable={!loading} />
+          <AppInput label="Mật khẩu" accessibilityLabel="Mật khẩu" secureTextEntry value={password} onChangeText={setPassword} placeholder="Ít nhất 8 ký tự" style={styles.input} editable={!loading} />
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
           {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
-          <Pressable accessibilityRole="button" disabled={loading || !username.trim() || !email.trim() || password.length < 6} onPress={submit} style={[styles.button, (loading || !username.trim() || !email.trim() || password.length < 6) && styles.disabled]}>{loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>TẠO TÀI KHOẢN</Text>}</Pressable>
+          <Pressable accessibilityRole="button" disabled={loading || !username.trim() || !email.trim() || password.length < 8} onPress={submit} style={[styles.button, (loading || !username.trim() || !email.trim() || password.length < 8) && styles.disabled]}>{loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>TẠO TÀI KHOẢN</Text>}</Pressable>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

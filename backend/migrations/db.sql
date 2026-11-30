@@ -154,7 +154,9 @@ CREATE TABLE game_answers (
         FOREIGN KEY (question_id)
         REFERENCES questions(id)
         ON DELETE RESTRICT
-        ON UPDATE CASCADE
+        ON UPDATE CASCADE,
+
+    UNIQUE KEY unique_game_answer_question (game_id, question_id)
 );
 
 CREATE TABLE game_lifelines (

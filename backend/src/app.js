@@ -13,9 +13,18 @@ const aiQuestionRoutes = require("./routes/ai-question.routes");
 
 const app = express();
 
-// Middleware
-app.use(cors());
-app.use(express.json());
+// Browser origins are configured per deployment. Native mobile requests may omit Origin.
+const allowedOrigins = (process.env.CORS_ORIGINS || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+app.use(cors({
+    origin(origin, callback) {
+        if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+        return callback(null, false);
+    }
+}));
+app.use(express.json({ limit: "1mb" }));
 
 // Authentication routes
 app.use("/api/auth", authRoutes);

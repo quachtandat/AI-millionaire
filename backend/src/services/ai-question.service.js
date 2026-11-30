@@ -72,14 +72,9 @@ Return this format:
                 `AI request failed - attempt ${attempt}`
             );
 
-            if (
-                error.status === 503 &&
-                attempt < 3
-            ) {
-                await new Promise(resolve =>
-                    setTimeout(resolve, 2000)
-                );
-
+            if (error.status === 503 && attempt < 5) {
+                const delay = Math.min(500 * (2 ** (attempt - 1)), 8000) + Math.floor(Math.random() * 250);
+                await new Promise(resolve => setTimeout(resolve, delay));
                 continue;
             }
 
@@ -107,6 +102,7 @@ Return this format:
             "AI response must contain a questions array"
         );
     }
+    if (parsed.questions.length !== count) throw new Error("AI response question count does not match requested count");
 
     // Validate từng question
     for (const question of parsed.questions) {
@@ -161,25 +157,27 @@ async function saveAIQuestions(
     difficulty,
     prizeLevel
 ) {
+    const connection = await pool.getConnection();
     const savedQuestions = [];
+    try {
+        await connection.beginTransaction();
+        const [categories] = await connection.query("SELECT id FROM categories WHERE id = ?", [categoryId]);
+        if (!categories.length) throw new Error("Category not found");
 
-    const [categories] = await pool.query("SELECT id FROM categories WHERE id = ?", [categoryId]);
-    if (!categories.length) throw new Error("Category not found");
+        const seenInBatch = new Set();
 
-    const seenInBatch = new Set();
+        for (const question of questions) {
+            validateQuestionData({ category_id: categoryId, difficulty, prize_level: prizeLevel, correct_answer: question.correct_answer });
+            const normalized = qualityService.normalizeQuestionText(question.question);
+            if (seenInBatch.has(normalized)) throw new Error("AI generated duplicate questions in the same batch");
+            const quality = await qualityService.assess({ ...question, category_id: categoryId, difficulty, prize_level: prizeLevel });
+            if (quality.issues.includes("Duplicate question in the same category")) {
+                throw new Error("AI generated a question that already exists in this category");
+            }
+            seenInBatch.add(normalized);
 
-    for (const question of questions) {
-        validateQuestionData({ category_id: categoryId, difficulty, prize_level: prizeLevel, correct_answer: question.correct_answer });
-        const normalized = qualityService.normalizeQuestionText(question.question);
-        if (seenInBatch.has(normalized)) throw new Error("AI generated duplicate questions in the same batch");
-        const quality = await qualityService.assess({ ...question, category_id: categoryId, difficulty, prize_level: prizeLevel });
-        if (quality.issues.includes("Duplicate question in the same category")) {
-            throw new Error("AI generated a question that already exists in this category");
-        }
-        seenInBatch.add(normalized);
-
-        const [result] = await pool.query(
-            `INSERT INTO questions (
+            const [result] = await connection.query(
+                `INSERT INTO questions (
                 question,
                 option_a,
                 option_b,
@@ -193,38 +191,45 @@ async function saveAIQuestions(
                 status,
                 source,
                 created_by
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 'ai', ?)`,
-            [
-                question.question,
-                question.option_a,
-                question.option_b,
-                question.option_c,
-                question.option_d,
-                question.correct_answer,
-                categoryId,
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 'ai', ?)`,
+                [
+                    question.question,
+                    question.option_a,
+                    question.option_b,
+                    question.option_c,
+                    question.option_d,
+                    question.correct_answer,
+                    categoryId,
+                    difficulty,
+                    prizeLevel,
+                    question.explanation || null,
+                    userId
+                ]
+            );
+
+            savedQuestions.push({
+                id: result.insertId,
+                ...question,
+                category_id: categoryId,
                 difficulty,
-                prizeLevel,
-                question.explanation || null,
-                userId
-            ]
-        );
+                prize_level: prizeLevel,
+                status: "draft",
+                qualityScore: quality.score,
+                qualityIssues: quality.issues,
+                source: "ai",
+                created_by: userId
+            });
+        }
 
-        savedQuestions.push({
-            id: result.insertId,
-            ...question,
-            category_id: categoryId,
-            difficulty,
-            prize_level: prizeLevel,
-            status: "draft",
-            qualityScore: quality.score,
-            qualityIssues: quality.issues,
-            source: "ai",
-            created_by: userId
-        });
+        await connection.commit();
+        return savedQuestions;
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
     }
-
-    return savedQuestions;
 }
 
 
@@ -295,12 +300,13 @@ async function approveAIQuestion(questionId) {
     const quality = await qualityService.assess(contentRows[0]);
     if (!quality.eligible) throw new Error(`Question quality score ${quality.score} is below the configured approval threshold`);
 
-    await pool.query(
+    const [updateResult] = await pool.query(
         `UPDATE questions
          SET status = 'approved'
-         WHERE id = ?`,
+         WHERE id = ? AND source = 'ai' AND status = 'draft'`,
         [questionId]
     );
+    if (updateResult.affectedRows !== 1) throw new Error("Question is no longer a draft");
 
     const [updatedRows] = await pool.query(
         `SELECT
@@ -357,12 +363,13 @@ async function rejectAIQuestion(questionId) {
     }
 
     // 4. Chuyển status từ draft -> rejected
-    await pool.query(
+    const [updateResult] = await pool.query(
         `UPDATE questions
          SET status = 'rejected'
-         WHERE id = ?`,
+         WHERE id = ? AND source = 'ai' AND status = 'draft'`,
         [questionId]
     );
+    if (updateResult.affectedRows !== 1) throw new Error("Question is no longer a draft");
 
     // 5. Lấy lại dữ liệu sau khi update
     const [updatedRows] = await pool.query(

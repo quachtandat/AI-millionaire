@@ -90,11 +90,11 @@ async function changePassword(req, res) {
     }
 
     // Kiểm tra độ dài
-    if (newPassword.length < 6) {
+    if (typeof newPassword !== "string" || newPassword.length < 8 || Buffer.byteLength(newPassword, "utf8") > 72) {
       return res.status(400).json({
         success: false,
         message:
-          "Mật khẩu mới phải có ít nhất 6 ký tự"
+          "Mật khẩu mới cần ít nhất 8 ký tự và tối đa 72 byte UTF-8"
       });
     }
 

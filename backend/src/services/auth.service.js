@@ -4,6 +4,8 @@ const jwt = require("jsonwebtoken");
 const pool = require("../config/db");
 
 async function registerUser(username, email, password) {
+    username = username.trim();
+    email = email.trim().toLowerCase();
     // Kiểm tra email đã tồn tại chưa
     const [existingUsers] = await pool.query(
         "SELECT id FROM users WHERE email = ?",
@@ -28,12 +30,18 @@ async function registerUser(username, email, password) {
     const passwordHash = await bcrypt.hash(password, 10);
 
     // Lưu user vào database
-    const [result] = await pool.query(
-        `INSERT INTO users
-        (username, email, password_hash)
-        VALUES (?, ?, ?)`,
-        [username, email, passwordHash]
-    );
+    let result;
+    try {
+        [result] = await pool.query(
+            `INSERT INTO users
+            (username, email, password_hash)
+            VALUES (?, ?, ?)`,
+            [username, email, passwordHash]
+        );
+    } catch (error) {
+        if (error.code === "ER_DUP_ENTRY") throw new Error("Email or username already exists");
+        throw error;
+    }
 
     return {
         id: result.insertId,

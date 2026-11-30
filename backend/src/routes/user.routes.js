@@ -19,6 +19,6 @@ router.put("/profile", authenticateToken, updateUserProfile );
 
 router.put("/change-password", authenticateToken, changePassword );
 
-router.post( "/avatar", authenticateToken, upload.single("avatar"), uploadAvatar );
+router.post( "/avatar", authenticateToken, upload.singleImage("avatar"), uploadAvatar );
 
 module.exports = router;

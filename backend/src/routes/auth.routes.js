@@ -7,10 +7,12 @@ const {
 } = require("../middleware/auth.middleware");
 
 const router = express.Router();
+const { createRateLimiter } = require("../middleware/rate-limit.middleware");
 
-router.post("/register", authController.register);
+const authRateLimit = createRateLimiter({ windowMs: 60_000, max: 10 });
+router.post("/register", authRateLimit, authController.register);
 
-router.post("/login", authController.login);
+router.post("/login", authRateLimit, authController.login);
 
 router.get(
     "/me",

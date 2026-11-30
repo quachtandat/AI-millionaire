@@ -11,6 +11,7 @@ const toSafeQuestion = (question) => {
     categoryName: question.category_name,
     difficulty: question.difficulty,
     prizeLevel: question.prize_level,
+    questionStartedAtMs: question.question_started_at_ms,
   };
 };
 
@@ -29,7 +30,7 @@ export const answerQuestion = createAsyncThunk('game/answer', async (selectedAns
     const result = await gameService.answerQuestion(gameId, selectedAnswer, currentLevel);
     return { ...result, question: toSafeQuestion(result.question) };
   } catch (error) { return rejectWithValue(getApiError(error)); }
-});
+}, { condition: (_, { getState }) => !getState().game.answering && !getState().game.timingOut });
 
 export const timeoutCurrentGame = createAsyncThunk('game/timeout', async ({ expectedLevel }, { getState, rejectWithValue }) => {
   try {

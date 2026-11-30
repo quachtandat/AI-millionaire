@@ -52,8 +52,8 @@ export default function ProfileScreen() {
       Alert.alert('Thiếu thông tin', 'Nhập mật khẩu hiện tại và mật khẩu mới.');
       return;
     }
-    if (newPassword.length < 6) {
-      Alert.alert('Mật khẩu chưa hợp lệ', 'Mật khẩu mới cần ít nhất 6 ký tự.');
+    if (newPassword.length < 8) {
+      Alert.alert('Mật khẩu chưa hợp lệ', 'Mật khẩu mới cần ít nhất 8 ký tự.');
       return;
     }
     if (newPassword !== confirmPassword) {
