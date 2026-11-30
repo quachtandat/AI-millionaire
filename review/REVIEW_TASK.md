@@ -394,4 +394,5 @@ Một task chỉ được đánh dấu hoàn thành khi:
 
 - **Đã bổ sung unit tests với fake DB:** Auth đăng ký/đăng nhập và hash password; game start đủ/thiếu level, trả lời đúng/sai, timeout và rollback; AI retry 503, lưu batch và rollback batch trùng.
 - **Kết quả:** `backend/npm test` — 18 passed, 0 failed; `node --check` cho các test mới và `git diff --check` thành công.
+- **Commit triển khai:** `4212e7f` — `test: cover auth game and AI service workflows`.
 - **Còn thiếu:** Các fake-DB test không thay thế integration test. DB thật, migration trên DB sạch/có dữ liệu hợp lệ/trùng/orphan, transaction/locking đồng thời, E2E và CI chưa xác minh; do đó Stage 1 chưa hoàn tất.
