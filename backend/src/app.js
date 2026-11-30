@@ -10,6 +10,7 @@ const gameRoutes = require("./routes/game.routes");
 const userRoutes = require("./routes/user.routes");
 
 const aiQuestionRoutes = require("./routes/ai-question.routes");
+const { errorHandler } = require("./middleware/error.middleware");
 
 const app = express();
 
@@ -45,5 +46,7 @@ app.get("/", (req, res) => {
         message: "AI Millionaire API is running"
     });
 });
+
+app.use(errorHandler);
 
 module.exports = app;

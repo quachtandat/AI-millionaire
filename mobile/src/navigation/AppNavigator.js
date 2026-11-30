@@ -8,6 +8,7 @@ import GameScreen from '../screens/game/GameScreen';
 import ResultScreen from '../screens/game/ResultScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
 import RegisterScreen from '../screens/auth/RegisterScreen';
+import EmailOtpScreen from '../screens/auth/EmailOtpScreen';
 import MainNavigator from './MainNavigator';
 import GameDetailScreen from '../screens/history/GameDetailScreen';
 import AdminManagementScreen from '../screens/admin/AdminManagementScreen';
@@ -47,6 +48,7 @@ function RootNavigator() {
         <>
           <Stack.Screen name="Login" component={LoginScreen} />
           <Stack.Screen name="Register" component={RegisterScreen} />
+          <Stack.Screen name="EmailOtp" component={EmailOtpScreen} />
         </>
       )}
     </Stack.Navigator>

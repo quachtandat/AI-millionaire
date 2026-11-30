@@ -18,8 +18,7 @@ export default function RegisterScreen({ navigation }) {
     setNotice('');
     const result = await dispatch(registerUser({ username: username.trim(), email: email.trim(), password }));
     if (registerUser.fulfilled.match(result)) {
-      setNotice('Tạo tài khoản thành công. Hãy đăng nhập để bắt đầu.');
-      setTimeout(() => navigation.navigate('Login'), 900);
+      navigation.navigate('EmailOtp', { email: email.trim(), mode: 'verify' });
     }
   };
 

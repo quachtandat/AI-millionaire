@@ -81,58 +81,52 @@
 
 ### 2.1. Khảo sát và thiết kế database trước khi code
 
-- [ ] Rà soát schema `users` và toàn bộ luồng register/login hiện tại.
+- [x] Rà soát schema `users` và toàn bộ luồng register/login hiện tại (static review).
 - [ ] Xác định chính sách tài khoản:
   - Tài khoản đăng ký bằng email/password.
   - Tài khoản đăng nhập bằng Google.
   - Tài khoản đã tồn tại muốn liên kết thêm Google.
   - Trường hợp một email có cả local account và Google identity.
-- [ ] Thiết kế migration hỗ trợ:
+- [x] Thiết kế migration hỗ trợ:
   - `users.email_verified_at` để ghi nhận thời điểm xác minh email.
   - Cho phép `password_hash` NULL nếu chính sách cho phép Google-only account.
   - Bảng `auth_providers` để lưu nhà cung cấp đăng nhập và định danh ổn định.
   - Unique constraint cho `(provider, provider_user_id)`.
   - Unique constraint phù hợp cho email đã chuẩn hóa.
-- [ ] Với Google, lưu Google subject (`sub`) làm provider user ID; không dùng email làm định danh Google duy nhất.
-- [ ] Xác định chính sách account linking an toàn; không tự động gộp tài khoản chỉ vì email trùng nếu chưa xác minh quyền sở hữu.
-- [ ] Viết ERD cập nhật và migration; kiểm tra migration trên DB mới và DB đang có dữ liệu.
+- [x] Với Google, lưu Google subject (`sub`) làm provider user ID; không dùng email làm định danh Google duy nhất.
+- [x] Xác định chính sách account linking an toàn; không tự động gộp tài khoản chỉ vì email trùng nếu chưa xác minh quyền sở hữu.
+- [ ] Migration đã viết; ERD và kiểm tra migration trên DB mới/đang có dữ liệu còn thiếu.
 
 ### 2.2. Đăng ký bằng email thật và xác minh OTP
 
-- [ ] Thiết kế API đăng ký và xác minh email.
-- [ ] Khi đăng ký, gửi mã OTP 6 chữ số tới email người dùng cung cấp.
-- [ ] OTP có thời hạn ngắn (đề xuất 5–10 phút).
-- [ ] OTP chỉ sử dụng một lần; giới hạn số lần nhập sai.
-- [ ] Có cooldown và rate limit cho chức năng gửi lại OTP.
-- [ ] Không lưu OTP dạng plaintext; lưu hash hoặc dùng Redis TTL phù hợp.
-- [ ] Chỉ đánh dấu email đã xác minh sau khi OTP hợp lệ.
-- [ ] Chặn đăng nhập hoặc giới hạn quyền sử dụng cho tài khoản chưa xác minh theo chính sách đã chọn.
-- [ ] Xử lý email gửi thất bại, OTP hết hạn, OTP sai, gửi lại OTP và yêu cầu đồng thời.
-- [ ] Không log OTP, mật khẩu hoặc token nhạy cảm.
+- [x] API đăng ký và xác minh email đã có; chưa chạy HTTP E2E.
+- [x] Adapter SMTP gửi OTP 6 chữ số đã được cài; gửi email thật cần SMTP credentials.
+- [x] OTP có hạn 10 phút, dùng một lần, giới hạn 5 lần nhập sai.
+- [x] Có cooldown 60 giây và rate limit tiến trình cho resend; rate limit chưa chia sẻ giữa nhiều instance.
+- [x] OTP được HMAC-SHA256 trước khi lưu trong MySQL; cần `OTP_HASH_SECRET` tối thiểu 32 byte.
+- [x] Chỉ đánh dấu email verified sau OTP hợp lệ; login chặn email chưa xác minh.
+- [ ] Xử lý email provider lỗi và yêu cầu đồng thời cần kiểm tra integration; email hiện gửi đồng bộ qua SMTP.
+- [x] Mã OTP không được ghi log; lỗi SMTP chỉ log mã/loại lỗi.
 
 ### 2.3. Quên mật khẩu bằng OTP email
 
-- [ ] Tạo API yêu cầu OTP quên mật khẩu.
-- [ ] Chỉ gửi OTP đến email đã xác minh và thuộc tài khoản hợp lệ.
-- [ ] Response không tiết lộ email có tồn tại trong hệ thống hay không.
-- [ ] OTP có TTL, one-time use, giới hạn lần thử và cooldown.
-- [ ] Tạo luồng xác minh OTP rồi cho phép đặt mật khẩu mới.
-- [ ] Validate mật khẩu mới theo chính sách hiện tại (độ dài và giới hạn bcrypt).
-- [ ] Hash mật khẩu mới bằng bcrypt trước khi lưu.
+- [x] API yêu cầu OTP quên mật khẩu và đặt lại mật khẩu đã có.
+- [x] OTP chỉ cấp cho email đã xác minh; response không tiết lộ sự tồn tại của email.
+- [x] OTP có TTL, one-time use, giới hạn lần thử và cooldown.
+- [x] Luồng nhập OTP rồi đặt mật khẩu mới đã được nối vào mobile.
+- [x] Mật khẩu mới được kiểm tra tối thiểu 8 ký tự, tối đa 72 byte UTF-8 và hash bằng bcrypt.
 - [ ] Sau khi đổi mật khẩu, vô hiệu hóa refresh token/session cũ nếu hệ thống có cơ chế quản lý phiên.
 - [ ] Test OTP sai, hết hạn, dùng lại, spam resend, email không tồn tại và đổi mật khẩu thành công.
 
 ### 2.4. Đăng nhập Google
 
-- [ ] Chọn và cấu hình Google Sign-In phù hợp với React Native/Expo.
-- [ ] Mobile lấy Google ID Token và gửi token lên backend.
-- [ ] Backend xác minh chữ ký, issuer, audience, expiry và các claim cần thiết.
-- [ ] Backend dùng `sub` đã xác minh để tìm hoặc tạo liên kết provider.
-- [ ] Backend phát hành JWT riêng của AI Millionaire; không dùng Google ID Token làm app JWT.
-- [ ] Không tin email/user ID do client tự gửi nếu không được xác minh từ token.
-- [ ] Thiết kế luồng liên kết Google với tài khoản local hiện có.
+- [x] Đã chọn `@react-native-google-signin/google-signin` và thêm Expo config plugin theo env; cần development build, không chạy trong Expo Go.
+- [x] Mobile lấy ID Token và gửi token lên backend.
+- [x] Backend verifier dùng Google Auth Library để kiểm tra chữ ký/audience/expiry và yêu cầu email verified cùng `sub`.
+- [x] Backend dùng `sub` đã xác minh, phát hành JWT riêng của AI Millionaire và không nhận email từ client làm identity.
+- [x] Có chính sách không tự merge email trùng; endpoint linking yêu cầu app JWT hiện hữu.
 - [ ] Test token sai chữ ký, sai audience, hết hạn, tài khoản đã tồn tại, Google-only account và account linking.
-- [ ] Cập nhật UI login/register, loading state, lỗi mạng và trạng thái hủy đăng nhập Google.
+- [x] UI login có Google button, loading/error và xử lý cancel; OAuth credentials chưa được cấp để test.
 
 ### 2.5. Tiêu chí hoàn thành Authentication
 
@@ -399,7 +393,17 @@ Một task chỉ được đánh dấu hoàn thành khi:
 - **MySQL integration test:** Theo chỉ dẫn của người dùng, không giữ file MySQL test trong repo. Các ca MySQL trên là kiểm chứng thủ công chạy bằng harness tạm đã xóa sau khi hoàn tất; không phải bộ test tự động tái chạy được.
 - **Còn thiếu:** Transaction/locking dưới request đồng thời, HTTP E2E, full auth/game/AI integration và CI chưa xác minh; do đó Stage 1 vẫn chưa hoàn tất.
 
-### Các tính năng roadmap chưa có
+### Stage 2 — Authentication (implementation partial; 30/11/2026)
 
-- Google Login, xác minh email thật và OTP qua email khi quên mật khẩu: **chưa triển khai**. Auth hiện có đăng ký/đăng nhập email-password local.
-- Redis, BullMQ/Kafka và refactor theo SOLID/Design Patterns: **chưa triển khai**; tiếp tục để sau khi hoàn thành Stage 1 theo thứ tự ưu tiên.
+- Đã thêm schema và migration cho email verification, OAuth provider identities và OTP challenges. Migration chưa được chạy trên MySQL trong đợt này theo yêu cầu không thêm MySQL test.
+- Đã thêm SMTP adapter, Google ID-token verifier, controller/routes, forgot/reset OTP, login gating, account-link safety, Google native sign-in UI và email OTP screens.
+- Unit tests backend: `npm test` — 19 passed, 0 failed. Test dùng fake DB/email; chưa chứng minh SMTP thật, Google OAuth thật, migration trên MySQL hoặc HTTP E2E.
+- Mobile JS bundle: `npx expo export --platform android` — thành công (Android bundle 955 modules). Đây chưa phải native development build; OAuth chưa thể đăng nhập nếu chưa có client IDs/SHA-1.
+- Cấu hình cần có: backend `SMTP_*`, `OTP_HASH_SECRET`, `GOOGLE_CLIENT_IDS`; mobile `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, iOS OAuth URL scheme và app identifiers. Native Google module cần development build cùng SHA-1/package ID đúng trên Google Cloud. Tham khảo [Expo Google authentication](https://docs.expo.dev/guides/google-authentication/) và [Google Sign-In Expo setup](https://react-native-google-signin.github.io/docs/setting-up/expo).
+- Hạn chế còn lại: reset mật khẩu chưa thu hồi JWT stateless đã phát hành; chưa có UI linking trong trang hồ sơ; OTP/rate limit còn dùng MySQL/in-memory và email gửi đồng bộ. Authentication DoD chưa hoàn tất.
+
+### Roadmap chưa triển khai
+
+- Redis/BullMQ/Kafka: **chưa triển khai**; Kafka vẫn hoãn đến khi có nhu cầu event streaming thực sự.
+- EXPLAIN/benchmark index và query: **chưa triển khai**. Các index Auth mới chỉ phục vụ truy vấn provider/OTP, chưa có benchmark.
+- SOLID/design patterns: SMTP và Google verifier được tách thành adapter riêng; repository abstraction, refactor rộng và test thay provider còn thiếu.

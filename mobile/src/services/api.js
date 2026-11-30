@@ -34,3 +34,7 @@ export function getApiError(error) {
   if (!error.response) return 'Không thể kết nối máy chủ. Hãy kiểm tra mạng và địa chỉ API.';
   return 'Đã có lỗi xảy ra. Vui lòng thử lại.';
 }
+
+export function getApiErrorCode(error) {
+  return error.response?.data?.code || null;
+}

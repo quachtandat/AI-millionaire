@@ -2,6 +2,7 @@
   "expo": {
     "name": "mobile",
     "slug": "mobile",
+    "scheme": "aimillionaire",
     "version": "1.0.0",
     "orientation": "portrait",
     "plugins": [

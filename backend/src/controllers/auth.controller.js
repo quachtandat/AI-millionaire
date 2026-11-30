@@ -1,129 +1,143 @@
 const authService = require("../services/auth.service");
 const pool = require("../config/db");
+const { AuthError } = require("../utils/auth-error");
 
-async function register(req, res) {
-    try {
-        const {
-            username,
-            email,
-            password
-        } = req.body;
-
-        const normalizedUsername = typeof username === "string" ? username.trim() : "";
-        const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
-        const validationErrors = {};
-        if (normalizedUsername.length < 3 || normalizedUsername.length > 50) validationErrors.username = "Must be 3–50 characters";
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 100) validationErrors.email = "Must be a valid email up to 100 characters";
-        if (typeof password !== "string" || password.length < 8 || Buffer.byteLength(password, "utf8") > 72) validationErrors.password = "Must be at least 8 characters and no more than 72 UTF-8 bytes";
-        if (Object.keys(validationErrors).length) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid registration data",
-                errors: validationErrors
-            });
-        }
-
-        // Đăng ký user
-        const user = await authService.registerUser(
-            normalizedUsername,
-            normalizedEmail,
-            password
-        );
-
-        return res.status(201).json({
-            success: true,
-            message: "Register successfully",
-            data: user
-        });
-
-    } catch (error) {
-        if (error.code !== "ER_DUP_ENTRY") console.error("Registration failed:", error.code || error.message);
-
-        return res.status(400).json({
-            success: false,
-            message: error.message
-        });
-    }
+function normalizeEmail(value) {
+  if (typeof value !== "string") throw new AuthError(400, "INVALID_EMAIL", "Enter a valid email address");
+  const email = value.trim().toLowerCase();
+  if (email.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new AuthError(400, "INVALID_EMAIL", "Enter a valid email address");
+  }
+  return email;
 }
 
-async function login(req, res) {
-    try {
-        const {
-            email,
-            password
-        } = req.body;
-
-        // Validate input
-        if (typeof email !== "string" || !email.trim() || typeof password !== "string" || !password) {
-            return res.status(400).json({
-                success: false,
-                message: "Email and password are required"
-            });
-        }
-
-        // Login
-        const result = await authService.loginUser(
-            email.trim().toLowerCase(),
-            password
-        );
-
-        return res.status(200).json({
-            success: true,
-            message: "Login successfully",
-            data: result
-        });
-
-    } catch (error) {
-        if (error.message !== "Invalid email or password") console.error("Login failed:", error.code || error.message);
-
-        return res.status(401).json({
-            success: false,
-            message: error.message
-        });
-    }
+function validateOtp(value) {
+  if (typeof value !== "string" || !/^\d{6}$/.test(value)) {
+    throw new AuthError(400, "INVALID_OTP", "Enter the 6-digit code");
+  }
+  return value;
 }
 
-async function getMe(req, res) {
-    try {
-        const userId = req.user.userId;
+function validatePassword(value) {
+  if (typeof value !== "string" || value.length < 8 || Buffer.byteLength(value, "utf8") > 72) {
+    throw new AuthError(400, "INVALID_PASSWORD", "Password must be at least 8 characters and no more than 72 UTF-8 bytes");
+  }
+  return value;
+}
 
-        const [users] = await pool.query(
-            `SELECT
-                id,
-                username,
-                email,
-                avatar_url,
-                role,
-                created_at
-             FROM users
-             WHERE id = ?`,
-            [userId]
-        );
-
-        if (users.length === 0) {
-            return res.status(404).json({
-                success: false,
-                message: "User not found"
-            });
-        }
-
-        res.json({
-            success: true,
-            data: users[0]
-        });
-
-    } catch (error) {
-        console.error(error);
-
-        res.status(500).json({
-            success: false,
-            message: "Server error"
-        });
+async function register(req, res, next) {
+  try {
+    const { username, email, password } = req.body || {};
+    const normalizedUsername = typeof username === "string" ? username.trim() : "";
+    if (normalizedUsername.length < 3 || normalizedUsername.length > 50) {
+      throw new AuthError(400, "INVALID_USERNAME", "Username must be 3–50 characters");
     }
+    const result = await authService.registerUser(
+      normalizedUsername,
+      normalizeEmail(email),
+      validatePassword(password)
+    );
+    return res.status(201).json({
+      success: true,
+      message: "Verification code sent. Verify your email before signing in.",
+      data: result
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function verifyEmail(req, res, next) {
+  try {
+    const result = await authService.verifyEmail(normalizeEmail(req.body?.email), validateOtp(req.body?.code));
+    return res.json({ success: true, message: "Email verified successfully", data: result });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function resendVerification(req, res, next) {
+  try {
+    const result = await authService.resendVerification(normalizeEmail(req.body?.email));
+    return res.status(202).json({ success: true, message: "If this account needs verification, a code will be sent.", data: result });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function login(req, res, next) {
+  try {
+    const { email, password } = req.body || {};
+    if (typeof password !== "string" || !password) throw new AuthError(400, "INVALID_CREDENTIALS_INPUT", "Email and password are required");
+    const result = await authService.loginUser(normalizeEmail(email), password);
+    return res.json({ success: true, message: "Login successfully", data: result });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function requestPasswordReset(req, res, next) {
+  try {
+    const result = await authService.requestPasswordReset(normalizeEmail(req.body?.email));
+    return res.status(202).json({ success: true, message: "If a verified account exists, a reset code will be sent.", data: result });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function resetPassword(req, res, next) {
+  try {
+    const result = await authService.resetPassword(
+      normalizeEmail(req.body?.email),
+      validateOtp(req.body?.code),
+      validatePassword(req.body?.newPassword)
+    );
+    return res.json({ success: true, message: "Password reset successfully", data: result });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function googleLogin(req, res, next) {
+  try {
+    const result = await authService.loginWithGoogle(req.body?.idToken);
+    return res.json({ success: true, message: "Google sign-in successful", data: result });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function linkGoogle(req, res, next) {
+  try {
+    const result = await authService.linkGoogleProvider(req.user.userId, req.body?.idToken);
+    return res.json({ success: true, message: "Google account linked successfully", data: result });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function getMe(req, res, next) {
+  try {
+    const [users] = await pool.query(
+      `SELECT id, username, email, avatar_url, role, email_verified_at, created_at
+       FROM users WHERE id = ?`,
+      [req.user.userId]
+    );
+    if (!users.length) throw new AuthError(404, "USER_NOT_FOUND", "User not found");
+    return res.json({ success: true, data: users[0] });
+  } catch (error) {
+    return next(error);
+  }
 }
 
 module.exports = {
-    register,
-    login,
-    getMe
+  register,
+  verifyEmail,
+  resendVerification,
+  login,
+  requestPasswordReset,
+  resetPassword,
+  googleLogin,
+  linkGoogle,
+  getMe
 };

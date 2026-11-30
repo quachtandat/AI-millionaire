@@ -10,9 +10,16 @@ const router = express.Router();
 const { createRateLimiter } = require("../middleware/rate-limit.middleware");
 
 const authRateLimit = createRateLimiter({ windowMs: 60_000, max: 10 });
+const otpRequestRateLimit = createRateLimiter({ windowMs: 60_000, max: 5 });
+const otpVerifyRateLimit = createRateLimiter({ windowMs: 60_000, max: 10 });
 router.post("/register", authRateLimit, authController.register);
-
 router.post("/login", authRateLimit, authController.login);
+router.post("/verify-email", otpVerifyRateLimit, authController.verifyEmail);
+router.post("/resend-verification", otpRequestRateLimit, authController.resendVerification);
+router.post("/password/forgot", otpRequestRateLimit, authController.requestPasswordReset);
+router.post("/password/reset", otpVerifyRateLimit, authController.resetPassword);
+router.post("/google", authRateLimit, authController.googleLogin);
+router.post("/google/link", authenticateToken, authController.linkGoogle);
 
 router.get(
     "/me",
