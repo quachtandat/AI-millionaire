@@ -2,6 +2,7 @@ const { ai } = require("../ai/ai.service");
 const pool = require("../config/db");
 const qualityService = require("./ai-question-quality.service");
 const { validateQuestionData } = require("../utils/question.validation");
+const { validateGeneratedQuestions } = require("../utils/ai-question.validation");
 
 async function generateQuestions({
     topic,
@@ -93,60 +94,7 @@ Return this format:
         throw new Error("AI returned invalid JSON");
     }
 
-    // Kiểm tra questions
-    if (
-        !parsed ||
-        !Array.isArray(parsed.questions)
-    ) {
-        throw new Error(
-            "AI response must contain a questions array"
-        );
-    }
-    if (parsed.questions.length !== count) throw new Error("AI response question count does not match requested count");
-
-    // Validate từng question
-    for (const question of parsed.questions) {
-
-        const requiredFields = [
-            "question",
-            "option_a",
-            "option_b",
-            "option_c",
-            "option_d",
-            "correct_answer",
-            "explanation"
-        ];
-
-        for (const field of requiredFields) {
-
-            if (
-                question[field] === undefined ||
-                question[field] === null ||
-                question[field] === ""
-            ) {
-                throw new Error(
-                    `AI question missing field: ${field}`
-                );
-            }
-        }
-
-        // Validate đáp án
-        if (
-            !["A", "B", "C", "D"]
-                .includes(question.correct_answer)
-        ) {
-            throw new Error(
-                "Invalid correct_answer"
-            );
-        }
-        const options = [question.option_a, question.option_b, question.option_c, question.option_d]
-            .map((value) => String(value).trim().toLocaleLowerCase());
-        if (new Set(options).size !== 4) {
-            throw new Error("AI question options must be unique");
-        }
-    }
-
-    return parsed;
+    return validateGeneratedQuestions(parsed, count);
 }
 
 

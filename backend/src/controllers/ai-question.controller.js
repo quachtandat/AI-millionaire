@@ -16,12 +16,12 @@ async function generateQuestions(req, res) {
         const errors = {};
         if (typeof topic !== "string" || !topic.trim() || topic.trim().length > 200) errors.topic = "Must be a non-empty string up to 200 characters";
         if (!["easy", "medium", "hard"].includes(difficulty)) errors.difficulty = "Must be easy, medium or hard";
-        const parsedLevel = Number(prize_level);
-        if (!Number.isInteger(parsedLevel) || parsedLevel < 1 || parsedLevel > 15) errors.prize_level = "Must be an integer from 1 to 15";
-        const parsedCount = Number(count);
-        if (!Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 10) errors.count = "Must be an integer from 1 to 10";
-        const parsedCategoryId = Number(category_id);
-        if (!Number.isInteger(parsedCategoryId) || parsedCategoryId < 1) errors.category_id = "Must be a positive integer";
+        const parsedLevel = prize_level;
+        if (typeof parsedLevel !== "number" || !Number.isInteger(parsedLevel) || parsedLevel < 1 || parsedLevel > 15) errors.prize_level = "Must be an integer from 1 to 15";
+        const parsedCount = count;
+        if (typeof parsedCount !== "number" || !Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 10) errors.count = "Must be an integer from 1 to 10";
+        const parsedCategoryId = category_id;
+        if (typeof parsedCategoryId !== "number" || !Number.isInteger(parsedCategoryId) || parsedCategoryId < 1) errors.category_id = "Must be a positive integer";
         if (language !== undefined && (typeof language !== "string" || !["vi", "en"].includes(language))) errors.language = "Must be vi or en";
         if (Object.keys(errors).length) return res.status(400).json({ success: false, message: "Invalid request", errors });
 

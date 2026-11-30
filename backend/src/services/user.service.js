@@ -1,6 +1,7 @@
 const pool = require("../config/db");
 const bcrypt = require("bcrypt");
 const supabase = require("../config/supabase");
+const { normalizeProfileInput } = require("../utils/user-profile.validation");
 
 async function getUserProfile(userId) {
   const [users] = await pool.query(
@@ -32,6 +33,7 @@ async function updateUserProfile(
   email,
   avatar_url
 ) {
+  ({ username, email, avatar_url } = normalizeProfileInput(username, email, avatar_url));
   // Kiểm tra user tồn tại
   const [users] = await pool.query(
     `
@@ -62,6 +64,7 @@ async function updateUserProfile(
   }
 
   // Cập nhật thông tin
+  try {
   await pool.query(
     `
     UPDATE users
@@ -78,6 +81,10 @@ async function updateUserProfile(
       userId
     ]
   );
+  } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") throw new Error("Username or email is already in use");
+    throw error;
+  }
 
   // Lấy lại thông tin sau khi update
   const [updatedUsers] = await pool.query(

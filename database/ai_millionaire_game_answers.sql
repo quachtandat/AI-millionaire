@@ -35,7 +35,8 @@ CREATE TABLE `game_answers` (
   KEY `fk_game_answers_question` (`question_id`),
   UNIQUE KEY `unique_game_answer_question` (`game_id`,`question_id`),
   CONSTRAINT `fk_game_answers_game` FOREIGN KEY (`game_id`) REFERENCES `games` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_game_answers_question` FOREIGN KEY (`question_id`) REFERENCES `questions` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT `fk_game_answers_question` FOREIGN KEY (`question_id`) REFERENCES `questions` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_game_answers_game_question` FOREIGN KEY (`game_id`, `question_id`) REFERENCES `game_questions` (`game_id`, `question_id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

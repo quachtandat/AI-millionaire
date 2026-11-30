@@ -164,3 +164,17 @@
 - [SECURITY_REVIEW.md](SECURITY_REVIEW.md)
 - [TESTING_REVIEW.md](TESTING_REVIEW.md)
 - [DEFENSE_PREPARATION.md](DEFENSE_PREPARATION.md)
+
+## 9. Implementation follow-up (30/11/2026)
+
+Đã áp dụng trong workspace hiện tại:
+
+- **DB-REV-001:** Migration unique index kiểm tra index trước khi thêm; schema mới giữ index và migration có thể chạy sau schema hoặc chạy lại.
+- **AI-REV-001:** API chỉ nhận `count`, `prize_level`, `category_id` dạng số nguyên JSON; output AI được kiểm tra kiểu string, giá trị rỗng, độ dài, đáp án A-D và option trùng.
+- **AUTH-REV-001:** Profile được trim/chuẩn hóa email, kiểm tra kiểu, format và độ dài; API từ chối field ngoài allowlist; duplicate key được chuyển thành lỗi dễ hiểu.
+- **SEC-REV-001:** Giới hạn hiện tại vẫn theo tiến trình đơn; ghi rõ trong `backend/DEPLOYMENT_NOTES.md` rằng triển khai nhiều instance cần shared store. Dọn entry hết hạn đã có trong middleware.
+- **SEC-REV-002:** Giới hạn avatar giảm từ 20 MiB xuống 5 MiB. Middleware chưa giải mã ảnh để kiểm tra pixel dimensions.
+- **DB-REV-002:** Schema thêm unique `(game_id, question_id)` vào `game_questions` và composite FK từ `game_answers`; migration cho database cũ nằm ở `20261130_game_answer_pair_fk.sql`.
+- **TEST-REV-001:** Thêm unit tests cho validation AI/profile. `npm test` đã chạy: 5 passed, 0 failed. Chưa có bằng chứng cho E2E hoặc runtime MySQL.
+
+Các mục cần xác minh trong môi trường có MySQL: tạo DB mới, chạy migrations theo thứ tự, chạy lại migrations, xác nhận unique/FK và kiểm tra xử lý dữ liệu orphan trước composite FK. E2E game/AI, kiểm tra upload thực tế, mobile/device và nhiều instance vẫn chưa chạy.

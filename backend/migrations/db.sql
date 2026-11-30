@@ -125,7 +125,9 @@ CREATE TABLE game_questions (
 
     UNIQUE (game_id, level),
 
-    UNIQUE (game_id, order_number)
+    UNIQUE (game_id, order_number),
+
+    UNIQUE KEY unique_game_question_pair (game_id, question_id)
 );
 
 
@@ -154,6 +156,12 @@ CREATE TABLE game_answers (
         FOREIGN KEY (question_id)
         REFERENCES questions(id)
         ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+
+    CONSTRAINT fk_game_answers_game_question
+        FOREIGN KEY (game_id, question_id)
+        REFERENCES game_questions(game_id, question_id)
+        ON DELETE CASCADE
         ON UPDATE CASCADE,
 
     UNIQUE KEY unique_game_answer_question (game_id, question_id)
