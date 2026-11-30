@@ -28,32 +28,16 @@ async function updateUserProfile(req, res) {
   try {
     const userId = req.user.userId;
 
-    const {
-      username,
-      email,
-      avatar_url
-    } = req.body;
-
     const allowedFields = new Set(["username", "email", "avatar_url"]);
     const unexpectedFields = Object.keys(req.body || {}).filter((field) => !allowedFields.has(field));
     if (unexpectedFields.length) {
       return res.status(400).json({ success: false, message: "Request contains unsupported fields", errors: unexpectedFields });
     }
 
-    // Kiểm tra dữ liệu bắt buộc
-    if (typeof username !== "string" || typeof email !== "string") {
-      return res.status(400).json({
-        success: false,
-        message: "Username và email là bắt buộc"
-      });
-    }
-
     const updatedUser =
       await userService.updateUserProfile(
         userId,
-        username,
-        email,
-        avatar_url
+        req.body
       );
 
     return res.status(200).json({

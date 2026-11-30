@@ -1,7 +1,43 @@
--- One-time upgrade for existing databases. Resolve orphan answer pairs before applying:
--- SELECT ga.game_id, ga.question_id FROM game_answers ga
--- LEFT JOIN game_questions gq ON gq.game_id = ga.game_id AND gq.question_id = ga.question_id
--- WHERE gq.game_id IS NULL;
+-- Back up the database and run during a maintenance window.
+-- This migration makes no data changes. It aborts before DDL if legacy data
+-- contains duplicate game/question assignments or answer pairs with no assignment.
+-- After a successful run, rollback only by dropping the FK and, if this migration
+-- created it, the unique index. Never drop a pre-existing index as rollback.
+DELIMITER $$
+DROP PROCEDURE IF EXISTS validate_game_answer_pair_migration$$
+CREATE PROCEDURE validate_game_answer_pair_migration()
+BEGIN
+    DECLARE duplicate_pairs BIGINT DEFAULT 0;
+    DECLARE orphan_answers BIGINT DEFAULT 0;
+
+    SELECT COUNT(*) INTO duplicate_pairs
+    FROM (
+        SELECT game_id, question_id
+        FROM game_questions
+        GROUP BY game_id, question_id
+        HAVING COUNT(*) > 1
+    ) AS duplicates_found;
+
+    IF duplicate_pairs > 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Migration stopped: duplicate (game_id, question_id) pairs in game_questions; inspect and resolve them before retrying';
+    END IF;
+
+    SELECT COUNT(*) INTO orphan_answers
+    FROM game_answers AS ga
+    LEFT JOIN game_questions AS gq
+      ON gq.game_id = ga.game_id AND gq.question_id = ga.question_id
+    WHERE gq.game_id IS NULL;
+
+    IF orphan_answers > 0 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Migration stopped: game_answers contains pairs absent from game_questions; inspect and resolve them before retrying';
+    END IF;
+END$$
+CALL validate_game_answer_pair_migration()$$
+DROP PROCEDURE validate_game_answer_pair_migration$$
+DELIMITER ;
+
 SET @has_game_question_pair = (
     SELECT COUNT(*) FROM information_schema.statistics
     WHERE table_schema = DATABASE() AND table_name = 'game_questions'

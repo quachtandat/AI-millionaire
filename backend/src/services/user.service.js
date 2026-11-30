@@ -1,7 +1,7 @@
 const pool = require("../config/db");
 const bcrypt = require("bcrypt");
 const supabase = require("../config/supabase");
-const { normalizeProfileInput } = require("../utils/user-profile.validation");
+const { buildProfileUpdate } = require("../utils/user-profile.validation");
 
 async function getUserProfile(userId) {
   const [users] = await pool.query(
@@ -27,13 +27,8 @@ async function getUserProfile(userId) {
 }
 
 
-async function updateUserProfile(
-  userId,
-  username,
-  email,
-  avatar_url
-) {
-  ({ username, email, avatar_url } = normalizeProfileInput(username, email, avatar_url));
+async function updateUserProfile(userId, profileUpdates) {
+  const { updates, sql, values } = buildProfileUpdate(profileUpdates, userId);
   // Kiểm tra user tồn tại
   const [users] = await pool.query(
     `
@@ -48,39 +43,26 @@ async function updateUserProfile(
     throw new Error("Không tìm thấy người dùng");
   }
 
-  // Kiểm tra email đã được user khác sử dụng chưa
-  const [existingEmail] = await pool.query(
-    `
-    SELECT id
-    FROM users
-    WHERE email = ?
-      AND id != ?
-    `,
-    [email, userId]
-  );
+  // Kiểm tra email khi request thực sự thay đổi email.
+  if (Object.hasOwn(updates, "email")) {
+    const [existingEmail] = await pool.query(
+      `
+      SELECT id
+      FROM users
+      WHERE email = ?
+        AND id != ?
+      `,
+      [updates.email, userId]
+    );
 
-  if (existingEmail.length > 0) {
-    throw new Error("Email đã được sử dụng");
+    if (existingEmail.length > 0) {
+      throw new Error("Email đã được sử dụng");
+    }
   }
 
   // Cập nhật thông tin
   try {
-  await pool.query(
-    `
-    UPDATE users
-    SET
-      username = ?,
-      email = ?,
-      avatar_url = ?
-    WHERE id = ?
-    `,
-    [
-      username,
-      email,
-      avatar_url || null,
-      userId
-    ]
-  );
+    await pool.query(sql, values);
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") throw new Error("Username or email is already in use");
     throw error;

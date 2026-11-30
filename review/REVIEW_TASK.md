@@ -379,3 +379,12 @@ Một task chỉ được đánh dấu hoàn thành khi:
 - **Phạm vi:** static review trên mã nguồn GitHub.
 - **Giới hạn:** Không tự suy diễn runtime PASS nếu chưa chạy backend, MySQL, mobile hoặc test tích hợp.
 - **Cập nhật tài liệu:** Sau mỗi đợt sửa, cập nhật trạng thái task, commit SHA, file liên quan và kết quả test.
+
+## 10. Tiến độ triển khai sau review2 (30/11/2026)
+
+### Stage 0 — PROFILE-REV-001 và DB-REV-003
+
+- **PROFILE-REV-001 — Implemented; unit-tested:** `PUT /profile` hỗ trợ cập nhật một phần. Field bị bỏ qua không được đưa vào câu SQL; `avatar_url: null` mới xóa ảnh; chuỗi rỗng bị từ chối; request không có field hợp lệ trả lỗi. Unit test kiểm tra username-only, email-only, URL mới, xóa URL và request rỗng.
+- **DB-REV-003 — Migration guarded; MySQL verification pending:** `20261130_game_answer_pair_fk.sql` kiểm tra cặp trùng trong `game_questions` và answer orphan trước DDL. Migration dừng với thông báo cụ thể, không tự xóa dữ liệu; hướng dẫn backup/rollback được ghi trong file migration và `backend/DEPLOYMENT_NOTES.md`.
+- **Test thực tế:** `backend/npm test` — 6 passed, 0 failed. `node --check` cho các file JavaScript liên quan và `git diff --check` thành công.
+- **Chưa xác minh:** MySQL service/daemon không khả dụng trong môi trường hiện tại (Docker Engine không chạy; không có MySQL client), nên chưa chạy migration trên DB sạch, DB hợp lệ, DB trùng hoặc DB orphan. Chưa ghi nhận stage này là Verified/hoàn tất.

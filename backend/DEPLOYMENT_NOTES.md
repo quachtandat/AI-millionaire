@@ -10,4 +10,8 @@ Avatar uploads are held in memory and limited to 5 MiB per file. Keep upload con
 
 ## Database setup and upgrades
 
-For a new database, create the schema from `migrations/db.sql`; it includes the unique game-answer index and the composite game/question relationship. For existing databases, apply migrations in filename order, including `20261126_game_answer_unique.sql` and `20261130_game_answer_pair_fk.sql`. These two migrations check for their index/constraint before adding them and can be rerun. The composite-FK migration requires resolving any existing `game_answers` rows whose `(game_id, question_id)` pair is absent from `game_questions`; see its commented orphan query first.
+For a new database, create the schema from `migrations/db.sql`; it includes the unique game-answer index and the composite game/question relationship. For existing databases, apply migrations in filename order, including `20261126_game_answer_unique.sql` and `20261130_game_answer_pair_fk.sql`. These two migrations check for their index/constraint before adding them and can be rerun. The composite-FK migration checks duplicate assignments and orphan answers, then stops before DDL if it finds either condition.
+
+Before applying `20261130_game_answer_pair_fk.sql`, take a backup and run it in a MySQL client that supports `DELIMITER` (for example, the `mysql` CLI or Workbench). Its preflight procedure stops before DDL when duplicate assignments or orphan answers exist; it does not delete data. Resolve the reported rows explicitly, then rerun. If rolling back a successful migration, drop the composite FK and drop `unique_game_question_pair` only if this migration created that index.
+
+Profile updates are partial: omitted fields stay unchanged. Sending `avatar_url: null` explicitly clears the avatar; an empty string is rejected.
