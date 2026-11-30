@@ -389,6 +389,7 @@ Một task chỉ được đánh dấu hoàn thành khi:
 - **Test thực tế:** `backend/npm test` — 6 passed, 0 failed. `node --check` cho các file JavaScript liên quan và `git diff --check` thành công.
 - **Commit triển khai:** `7b56354` — `fix: preserve avatar on partial profile updates and guard migration`.
 - **MySQL integration thực tế:** Đã chạy trên MySQL 9.0.1 bằng các schema loopback tạm: schema mới và migration chạy lặp; dữ liệu legacy hợp lệ; index/FK tương đương tên khác; tên index/FK bị dùng sai cấu trúc; duplicate assignment; orphan answer; composite FK từ chối answer sai game; unique answer; transaction rollback. Kết quả 7/7 ca đạt. Tất cả schema `ai_millionaire_test_*` đã được dọn và xác nhận còn 0.
+- **Commit migration/documentation:** `2c82982` — `fix: validate migration index and foreign key structure`.
 
 ### Stage 1 — Automated test nền tảng
 
