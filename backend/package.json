@@ -5,6 +5,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
+    "worker": "node src/workers/email.worker.js",
     "test": "node --test"
   },
   "keywords": [],
@@ -15,10 +16,12 @@
     "@google/genai": "^2.25.0",
     "@supabase/supabase-js": "^2.117.2",
     "bcrypt": "^6.0.0",
+    "bullmq": "^6.7.10",
     "cors": "^2.8.6",
     "dotenv": "^18.0.3",
     "express": "^5.2.1",
     "google-auth-library": "^11.3.4",
+    "ioredis": "^6.1.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.4.0",
     "mysql2": "^3.24.4",

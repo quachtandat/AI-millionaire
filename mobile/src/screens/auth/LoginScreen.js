@@ -1,18 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { GoogleSignin, isSuccessResponse } from '@react-native-google-signin/google-signin';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { clearAuthError, loginUser } from '../../redux/slices/authSlice';
 import AppInput from '../../components/AppInput';
 import { storage } from '../../utils/storage';
 import { loginGoogleUser } from '../../redux/slices/authSlice';
-
-const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
-if (googleWebClientId) GoogleSignin.configure({
-  webClientId: googleWebClientId,
-  iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || undefined,
-});
+import { getGoogleIdToken } from '../../services/google-auth.service';
 
 export default function LoginScreen({ navigation, route }) {
   const dispatch = useDispatch();
@@ -25,20 +19,12 @@ export default function LoginScreen({ navigation, route }) {
   }, [route.params?.verifiedEmail]);
 
   const signInWithGoogle = async () => {
-    if (!googleWebClientId || loading) {
-      Alert.alert('Google chưa được cấu hình', 'Hãy điền Google OAuth Web Client ID vào biến môi trường mobile rồi tạo development build.');
-      return;
-    }
+    if (loading) return;
     try {
-      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-      const response = await GoogleSignin.signIn();
-      if (isSuccessResponse(response)) {
-        const idToken = response.data.idToken;
-        if (idToken) dispatch(loginGoogleUser(idToken));
-        else Alert.alert('Không nhận được mã Google', 'Kiểm tra OAuth Web Client ID trong cấu hình ứng dụng.');
-      }
-    } catch {
-      Alert.alert('Đăng nhập Google thất bại', 'Kiểm tra cấu hình OAuth và thử lại.');
+      const idToken = await getGoogleIdToken();
+      if (idToken) dispatch(loginGoogleUser(idToken));
+    } catch (error) {
+      Alert.alert(error.code === 'GOOGLE_NOT_CONFIGURED' ? 'Google chưa được cấu hình' : 'Đăng nhập Google thất bại', error.code === 'GOOGLE_NOT_CONFIGURED' ? 'Hãy điền Google OAuth Web Client ID vào biến môi trường mobile rồi tạo development build.' : 'Kiểm tra cấu hình OAuth và thử lại.');
     }
   };
 

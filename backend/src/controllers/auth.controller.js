@@ -39,7 +39,7 @@ async function register(req, res, next) {
     );
     return res.status(201).json({
       success: true,
-      message: "Verification code sent. Verify your email before signing in.",
+      message: "Verification code queued for email delivery. Verify your email before signing in.",
       data: result
     });
   } catch (error) {
@@ -130,6 +130,18 @@ async function getMe(req, res, next) {
   }
 }
 
+async function getProviders(req, res, next) {
+  try {
+    const [rows] = await pool.query(
+      "SELECT provider, created_at FROM auth_providers WHERE user_id = ? ORDER BY provider ASC",
+      [req.user.userId]
+    );
+    return res.json({ success: true, data: rows });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 module.exports = {
   register,
   verifyEmail,
@@ -139,5 +151,6 @@ module.exports = {
   resetPassword,
   googleLogin,
   linkGoogle,
-  getMe
+  getMe,
+  getProviders
 };

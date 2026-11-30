@@ -1,14 +1,20 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const crypto = require("node:crypto");
-const pool = require("../config/db");
-const emailService = require("./email.service");
-const { verifyGoogleIdToken } = require("./google-token.service");
+const defaultPool = require("../config/db");
+const defaultEmailService = require("./email.service");
+const { verifyGoogleIdToken: defaultGoogleTokenVerifier } = require("./google-token.service");
 const { AuthError } = require("../utils/auth-error");
 
 const OTP_TTL_MINUTES = 10;
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
 const OTP_MAX_ATTEMPTS = 5;
+
+function createAuthService({
+  pool = defaultPool,
+  emailService = defaultEmailService,
+  verifyGoogleIdToken = defaultGoogleTokenVerifier,
+} = {}) {
 
 function createAppToken(user) {
   return jwt.sign(
@@ -64,27 +70,20 @@ async function issueOtpChallenge(connection, userId, purpose) {
   const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
   const tokenHash = hashOtp(code);
   if (previous) {
-    await connection.query(
-      `UPDATE auth_otp_challenges
-       SET token_hash = ?, expires_at = DATE_ADD(NOW(3), INTERVAL ? MINUTE),
-           failed_attempts = 0, last_sent_at = NOW(3), consumed_at = NULL
-       WHERE id = ?`,
-      [tokenHash, OTP_TTL_MINUTES, previous.id]
-    );
-  } else {
-    await connection.query(
-      `INSERT INTO auth_otp_challenges
-       (user_id, purpose, token_hash, expires_at, failed_attempts, last_sent_at)
-       VALUES (?, ?, ?, DATE_ADD(NOW(3), INTERVAL ? MINUTE), 0, NOW(3))`,
-      [userId, purpose, tokenHash, OTP_TTL_MINUTES]
-    );
+    await connection.query("UPDATE auth_otp_challenges SET consumed_at = NOW(3) WHERE id = ?", [previous.id]);
   }
-  return code;
+  const [result] = await connection.query(
+    `INSERT INTO auth_otp_challenges
+     (user_id, purpose, token_hash, expires_at, failed_attempts, last_sent_at)
+     VALUES (?, ?, ?, DATE_ADD(NOW(3), INTERVAL ? MINUTE), 0, NOW(3))`,
+    [userId, purpose, tokenHash, OTP_TTL_MINUTES]
+  );
+  return { code, challengeId: result.insertId };
 }
 
-async function sendOtp(email, purpose, code) {
+async function sendOtp(email, purpose, { code, challengeId }) {
   try {
-    await emailService.sendOtp({ email, purpose, code });
+    await emailService.sendOtp({ email, purpose, code, challengeId });
   } catch (error) {
     if (purpose === "password_reset") {
       console.error("Password reset email delivery failed:", error.code || error.name);
@@ -100,7 +99,7 @@ async function registerUser(username, email, password) {
   email = email.trim().toLowerCase();
   const connection = await pool.getConnection();
   let user;
-  let code;
+  let otp;
   try {
     await connection.beginTransaction();
     const [existingUsers] = await connection.query("SELECT id FROM users WHERE email = ? FOR UPDATE", [email]);
@@ -114,7 +113,7 @@ async function registerUser(username, email, password) {
       [username, email, passwordHash]
     );
     user = { id: result.insertId, username, email };
-    code = await issueOtpChallenge(connection, user.id, "verify_email");
+    otp = await issueOtpChallenge(connection, user.id, "verify_email");
     await connection.commit();
   } catch (error) {
     await connection.rollback().catch(() => {});
@@ -124,7 +123,7 @@ async function registerUser(username, email, password) {
     connection.release();
   }
 
-  await sendOtp(email, "verify_email", code);
+  await sendOtp(email, "verify_email", otp);
   return { ...user, verificationRequired: true };
 }
 
@@ -187,7 +186,7 @@ async function verifyEmail(email, code) {
 
 async function resendVerification(email) {
   const connection = await pool.getConnection();
-  let code;
+  let otp;
   try {
     await connection.beginTransaction();
     const [users] = await connection.query("SELECT id, email_verified_at FROM users WHERE email = ? FOR UPDATE", [email]);
@@ -195,7 +194,7 @@ async function resendVerification(email) {
       await connection.commit();
       return { accepted: true };
     }
-    code = await issueOtpChallenge(connection, users[0].id, "verify_email");
+    otp = await issueOtpChallenge(connection, users[0].id, "verify_email");
     await connection.commit();
   } catch (error) {
     await connection.rollback().catch(() => {});
@@ -203,13 +202,13 @@ async function resendVerification(email) {
   } finally {
     connection.release();
   }
-  await sendOtp(email, "verify_email", code);
+  await sendOtp(email, "verify_email", otp);
   return { accepted: true };
 }
 
 async function requestPasswordReset(email) {
   const connection = await pool.getConnection();
-  let code;
+  let otp;
   try {
     await connection.beginTransaction();
     const [users] = await connection.query(
@@ -221,7 +220,7 @@ async function requestPasswordReset(email) {
       return { accepted: true };
     }
     try {
-      code = await issueOtpChallenge(connection, users[0].id, "password_reset");
+      otp = await issueOtpChallenge(connection, users[0].id, "password_reset");
     } catch (error) {
       if (!(error instanceof AuthError) || error.status !== 429) throw error;
     }
@@ -232,7 +231,7 @@ async function requestPasswordReset(email) {
   } finally {
     connection.release();
   }
-  if (code) await sendOtp(email, "password_reset", code);
+  if (otp) await sendOtp(email, "password_reset", otp);
   return { accepted: true };
 }
 
@@ -358,7 +357,7 @@ async function linkGoogleProvider(userId, idToken) {
   }
 }
 
-module.exports = {
+  return {
   registerUser,
   verifyEmail,
   resendVerification,
@@ -369,4 +368,8 @@ module.exports = {
   linkGoogleProvider,
   hashOtp,
   verifyOtpHash
-};
+  };
+}
+
+const authService = createAuthService();
+module.exports = Object.assign(authService, { createAuthService });

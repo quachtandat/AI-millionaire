@@ -22,6 +22,8 @@ CREATE TABLE auth_providers (
     provider VARCHAR(32) NOT NULL,
     provider_user_id VARCHAR(191) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    KEY idx_questions_status_prize_difficulty (status, prize_level, difficulty),
     UNIQUE KEY unique_auth_provider_identity (provider, provider_user_id),
     UNIQUE KEY unique_user_auth_provider (user_id, provider),
     CONSTRAINT fk_auth_providers_user
@@ -83,6 +85,8 @@ CREATE TABLE questions (
 
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
+    KEY idx_questions_status_prize_difficulty (status, prize_level, difficulty),
+
     CONSTRAINT fk_questions_category
         FOREIGN KEY (category_id)
         REFERENCES categories(id)
@@ -116,6 +120,8 @@ CREATE TABLE games (
     started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
     finished_at TIMESTAMP NULL,
+
+    KEY idx_games_user_started_at (user_id, started_at),
 
     CONSTRAINT fk_games_user
         FOREIGN KEY (user_id)

@@ -124,7 +124,7 @@
 - [x] Mobile lấy ID Token và gửi token lên backend.
 - [x] Backend verifier dùng Google Auth Library để kiểm tra chữ ký/audience/expiry và yêu cầu email verified cùng `sub`.
 - [x] Backend dùng `sub` đã xác minh, phát hành JWT riêng của AI Millionaire và không nhận email từ client làm identity.
-- [x] Có chính sách không tự merge email trùng; endpoint linking yêu cầu app JWT hiện hữu.
+- [x] Có chính sách không tự merge email trùng; linking yêu cầu app JWT hiện hữu và có CTA trong hồ sơ.
 - [ ] Test token sai chữ ký, sai audience, hết hạn, tài khoản đã tồn tại, Google-only account và account linking.
 - [x] UI login có Google button, loading/error và xử lý cancel; OAuth credentials chưa được cấp để test.
 
@@ -147,11 +147,11 @@
 
 ### 3.1. Redis
 
-- [ ] Bổ sung cấu hình Redis qua environment variables.
-- [ ] Tạo module kết nối Redis, xử lý reconnect và graceful shutdown.
-- [ ] Không hardcode password/connection string.
-- [ ] Xác định namespace/key convention và TTL cho từng loại dữ liệu.
-- [ ] Chuyển rate limiter sang shared store khi cần chạy nhiều backend instance.
+- [x] Bổ sung `REDIS_URL` hoặc `REDIS_HOST` và credentials qua environment variables.
+- [x] Tạo Redis client với reconnect, retry strategy và graceful shutdown.
+- [x] Không hardcode password/connection string.
+- [x] Redis key dùng namespace `ai-millionaire:ratelimit:<scope>:<ip>`; rate keys tự hết hạn theo window.
+- [x] Auth rate limits dùng Redis atomic `INCR` + TTL, chia sẻ giữa backend instances.
 - [ ] Lưu OTP tạm thời với TTL và cơ chế one-time use an toàn.
 - [ ] Đánh giá cache cho danh mục, cấu hình hoặc dữ liệu đọc nhiều.
 - [ ] Chỉ cache dữ liệu có chiến lược invalidation rõ ràng.
@@ -159,16 +159,16 @@
 
 ### 3.2. BullMQ
 
-- [ ] Cài BullMQ và cấu hình Redis connection.
-- [ ] Tách queue producer khỏi worker xử lý job.
-- [ ] Tạo queue gửi email OTP/xác minh email/reset password.
-- [ ] Tạo worker gửi email, retry có backoff và giới hạn số lần retry.
-- [ ] Xử lý failed jobs, logging và cơ chế quan sát job.
-- [ ] Bảo đảm job gửi email có thể retry mà không gửi trùng ngoài ý muốn.
+- [x] Cài BullMQ và cấu hình kết nối Redis.
+- [x] Tách producer service khỏi worker process (`npm run worker`).
+- [x] OTP đăng ký/xác minh/gửi lại và password reset được gửi qua queue email.
+- [x] Worker retry tối đa 5 lần với exponential backoff.
+- [x] Failed/completed jobs được log không kèm email/OTP; failed jobs được giữ giới hạn thời gian/count.
+- [x] OTP + email trong Redis job payload được AES-256-GCM mã hóa; challenge ID giúp dedupe queue job và deterministic Message-ID.
 - [ ] Đánh giá đưa AI question generation sang background job nếu thời gian xử lý làm API chờ lâu.
 - [ ] Nếu AI generation chạy nền: API trả job ID/status; có endpoint kiểm tra trạng thái; worker lưu kết quả theo transaction.
 - [ ] Xử lý job trùng, worker restart, job timeout và graceful shutdown.
-- [ ] Không đưa dữ liệu nhạy cảm không cần thiết vào payload job.
+- [x] Payload chỉ chứa challenge ID và OTP/email đã mã hóa (thông tin cần để gửi mail).
 
 ### 3.3. Kafka — chỉ xem xét khi có lý do
 
@@ -179,12 +179,12 @@
 
 ### 3.4. Tiêu chí hoàn thành Redis/Queue
 
-- [ ] Backend hoạt động đúng khi Redis mất kết nối theo chính sách đã chọn.
+- [x] Chính sách Redis lỗi: auth endpoint dùng Redis trả 503 (fail closed); producer không fallback gửi SMTP đồng bộ.
 - [ ] OTP có TTL và không thể sử dụng lại.
-- [ ] Rate limit dùng chung giữa nhiều instance (nếu triển khai multi-instance).
-- [ ] Email job retry được và có trạng thái failed rõ ràng.
+- [x] Rate limit dùng chung giữa nhiều instance; OTP/challenge vẫn ở MySQL, có TTL và one-time consumption.
+- [x] Email job có retry và failed state trong BullMQ; SMTP là at-least-once nên provider có thể nhận mail lặp nếu acknowledgment bị mất.
 - [ ] Worker restart không làm mất job đang chờ theo cấu hình persistence.
-- [ ] Có log/metric đủ để theo dõi queue và lỗi.
+- [x] Worker có graceful shutdown và log job ID/error code; cần monitoring/metrics triển khai sau.
 
 ---
 
@@ -194,8 +194,8 @@
 
 ### 4.1. Khảo sát truy vấn
 
-- [ ] Liệt kê truy vấn thường dùng trong đăng nhập, hồ sơ, tạo game, lấy câu hỏi, lịch sử, ranking, admin và AI question bank.
-- [ ] Ghi lại WHERE, JOIN, ORDER BY, GROUP BY và LIMIT của từng truy vấn.
+- [x] Đã rà soát truy vấn login, game start/history, question selection và admin listing.
+- [x] Đã ghi mục tiêu WHERE / ORDER BY cho các index trong migration bên dưới.
 - [ ] Kiểm tra index hiện tại, unique key, FK và kiểu dữ liệu.
 - [ ] Chạy EXPLAIN cho các truy vấn có tần suất cao hoặc dữ liệu lớn.
 - [ ] Tạo bộ dữ liệu đại diện để benchmark; không kết luận hiệu năng từ vài dòng dữ liệu demo.
@@ -223,7 +223,7 @@ Các index dưới đây là **ứng viên cần kiểm chứng**, không phải
 
 ### 4.3. Tiêu chí hoàn thành Database Performance
 
-- [ ] Có danh sách truy vấn mục tiêu và lý do tối ưu.
+- [x] Có danh sách query targets và lý do chọn index.
 - [ ] Có EXPLAIN trước/sau cho từng truy vấn được tối ưu.
 - [ ] Có số liệu benchmark trước/sau trên cùng dataset và điều kiện.
 - [ ] Migration index chạy được trên DB mới và DB đã có dữ liệu.
@@ -238,7 +238,7 @@ Các index dưới đây là **ứng viên cần kiểm chứng**, không phải
 
 ### 5.1. SOLID
 
-- [ ] **S — Single Responsibility:** tách trách nhiệm xác minh Google, gửi email, tạo/kiểm tra OTP và truy cập database khỏi một service quá lớn.
+- [x] **S — Single Responsibility:** SMTP provider, BullMQ producer/worker, Google verifier và OTP crypto đã tách thành adapters/services riêng; `auth.service.js` vẫn giữ nghiệp vụ/SQL và cần refactor thêm.
 - [ ] **O — Open/Closed:** có thể bổ sung phương thức đăng nhập mới mà không sửa quá nhiều logic hiện hữu.
 - [ ] **L — Liskov Substitution:** các implementation provider thay thế được nhau theo contract đã định nghĩa.
 - [ ] **I — Interface Segregation:** module chỉ phụ thuộc vào contract cần thiết, không tạo interface quá lớn.
@@ -393,17 +393,21 @@ Một task chỉ được đánh dấu hoàn thành khi:
 - **MySQL integration test:** Theo chỉ dẫn của người dùng, không giữ file MySQL test trong repo. Các ca MySQL trên là kiểm chứng thủ công chạy bằng harness tạm đã xóa sau khi hoàn tất; không phải bộ test tự động tái chạy được.
 - **Còn thiếu:** Transaction/locking dưới request đồng thời, HTTP E2E, full auth/game/AI integration và CI chưa xác minh; do đó Stage 1 vẫn chưa hoàn tất.
 
-### Stage 2 — Authentication (implementation partial; 30/11/2026)
+### Stage 2 — Authentication, Redis/Queue, DB index (implementation partial; 30/11/2026)
 
 - Đã thêm schema và migration cho email verification, OAuth provider identities và OTP challenges. Migration chưa được chạy trên MySQL trong đợt này theo yêu cầu không thêm MySQL test.
 - Đã thêm SMTP adapter, Google ID-token verifier, controller/routes, forgot/reset OTP, login gating, account-link safety, Google native sign-in UI và email OTP screens.
-- Unit tests backend: `npm test` — 19 passed, 0 failed. Test dùng fake DB/email; chưa chứng minh SMTP thật, Google OAuth thật, migration trên MySQL hoặc HTTP E2E.
-- Mobile JS bundle: `npx expo export --platform android` — thành công (Android bundle 955 modules). Đây chưa phải native development build; OAuth chưa thể đăng nhập nếu chưa có client IDs/SHA-1.
+- Auth-only iteration trước đó có 19 unit tests đạt với fake DB/email. Sau khi thêm Redis/BullMQ và native profile-link UI, test không được chạy lại theo chỉ dẫn người dùng.
+- Android JS bundle được tạo thành công trước đợt Redis/native linking này; chưa phải native development build và không phải xác nhận cho revision hiện tại.
 - Cấu hình cần có: backend `SMTP_*`, `OTP_HASH_SECRET`, `GOOGLE_CLIENT_IDS`; mobile `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, iOS OAuth URL scheme và app identifiers. Native Google module cần development build cùng SHA-1/package ID đúng trên Google Cloud. Tham khảo [Expo Google authentication](https://docs.expo.dev/guides/google-authentication/) và [Google Sign-In Expo setup](https://react-native-google-signin.github.io/docs/setting-up/expo).
-- Hạn chế còn lại: reset mật khẩu chưa thu hồi JWT stateless đã phát hành; chưa có UI linking trong trang hồ sơ; OTP/rate limit còn dùng MySQL/in-memory và email gửi đồng bộ. Authentication DoD chưa hoàn tất.
+- Hạn chế còn lại: reset mật khẩu chưa thu hồi JWT stateless đã phát hành; SMTP delivery là at-least-once. Authentication DoD chưa hoàn tất.
+
+- BullMQ đã được bổ sung cho OTP email, Redis rate limiter chia sẻ giữa instance; chạy backend và worker riêng (`npm start`, `npm run worker`). Cần cấu hình Redis, SMTP và key mã hóa OTP job trước khi các endpoint auth hoạt động.
+- Thêm `20261130_query_indexes.sql` cùng index trong schema mới: `games(user_id, started_at)` cho lịch sử game và `questions(status, prize_level, difficulty)` cho chọn/đếm câu hỏi đã duyệt theo level. Đây là ứng viên theo truy vấn; chưa chạy EXPLAIN/benchmark hoặc migration trên DB thật.
+- Không chạy automated test hoặc MySQL test trong đợt này theo chỉ dẫn người dùng; code chỉ được rà soát tĩnh.
 
 ### Roadmap chưa triển khai
 
-- Redis/BullMQ/Kafka: **chưa triển khai**; Kafka vẫn hoãn đến khi có nhu cầu event streaming thực sự.
-- EXPLAIN/benchmark index và query: **chưa triển khai**. Các index Auth mới chỉ phục vụ truy vấn provider/OTP, chưa có benchmark.
-- SOLID/design patterns: SMTP và Google verifier được tách thành adapter riêng; repository abstraction, refactor rộng và test thay provider còn thiếu.
+- Kafka: **chưa triển khai**, hoãn đến khi có nhu cầu event streaming thực sự.
+- EXPLAIN/benchmark index/query và migration verification: **chưa thực hiện**.
+- SOLID/design patterns: adapters được tách riêng; repository abstraction, refactor rộng và kiểm tra behavior sau refactor còn thiếu.

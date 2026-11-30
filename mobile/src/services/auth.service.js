@@ -37,4 +37,8 @@ export const authService = {
     const response = await api.post('/auth/google/link', { idToken });
     return response.data.data;
   },
+  async getLinkedProviders() {
+    const response = await api.get('/auth/providers');
+    return response.data.data;
+  },
 };

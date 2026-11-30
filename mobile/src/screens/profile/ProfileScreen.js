@@ -5,6 +5,9 @@ import { useDispatch, useSelector } from 'react-redux';
 import { changePassword as changePasswordAction, clearProfileError, loadProfile, saveProfile, uploadAvatar } from '../../redux/slices/profileSlice';
 import { logoutUser, updateCurrentUser } from '../../redux/slices/authSlice';
 import Avatar from '../../components/Avatar';
+import { authService } from '../../services/auth.service';
+import { getApiError } from '../../services/api';
+import { getGoogleIdToken } from '../../services/google-auth.service';
 
 export default function ProfileScreen() {
   const dispatch = useDispatch();
@@ -16,8 +19,29 @@ export default function ProfileScreen() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [googleLinked, setGoogleLinked] = useState(false);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
 
-  useEffect(() => { dispatch(loadProfile()); }, [dispatch]);
+  useEffect(() => {
+    dispatch(loadProfile());
+    authService.getLinkedProviders().then((providers) => {
+      setGoogleLinked(providers.some((provider) => provider.provider === 'google'));
+    }).catch(() => {});
+  }, [dispatch]);
+
+  const linkGoogle = async () => {
+    if (linkingGoogle || googleLinked) return;
+    setLinkingGoogle(true);
+    try {
+      const idToken = await getGoogleIdToken();
+      if (!idToken) return;
+      await authService.linkGoogle(idToken);
+      setGoogleLinked(true);
+      Alert.alert('Đã liên kết Google', 'Bạn có thể dùng tài khoản Google này để đăng nhập.');
+    } catch (linkError) {
+      Alert.alert('Không thể liên kết Google', getApiError(linkError));
+    } finally { setLinkingGoogle(false); }
+  };
 
   const save = async () => {
     dispatch(clearProfileError());
@@ -85,6 +109,12 @@ export default function ProfileScreen() {
             {editing ? <Pressable disabled={saving || !username.trim() || !email.trim()} onPress={save} style={[styles.primary, (saving || !username.trim() || !email.trim()) && styles.disabled]}>{saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>LƯU THAY ĐỔI</Text>}</Pressable> : <Pressable onPress={() => { setUsername(user.username || ''); setEmail(user.email || ''); setEditing(true); }} style={styles.primary}><Text style={styles.primaryText}>CHỈNH SỬA HỒ SƠ</Text></Pressable>}
           </View>
           <View style={styles.card}>
+            <Text style={styles.passwordHeading}>Tài khoản đăng nhập</Text>
+            <Pressable disabled={googleLinked || linkingGoogle} onPress={linkGoogle} style={[styles.passwordButton, googleLinked && styles.linkedButton]}>
+              {linkingGoogle ? <ActivityIndicator color="#176B5B" /> : <Text style={styles.changeAvatarText}>{googleLinked ? 'ĐÃ LIÊN KẾT GOOGLE' : 'LIÊN KẾT VỚI GOOGLE'}</Text>}
+            </Pressable>
+          </View>
+          <View style={styles.card}>
             <Text style={styles.passwordHeading}>Mật khẩu</Text>
             {passwordFormOpen ? <>
               <Text style={styles.label}>Mật khẩu hiện tại</Text><TextInput value={currentPassword} onChangeText={setCurrentPassword} secureTextEntry autoCapitalize="none" editable={!changingPassword} style={styles.input} />
@@ -104,5 +134,5 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#F5F7F4' }, content: { flex: 1, padding: 20 }, eyebrow: { color: '#176B5B', fontSize: 12, fontWeight: '700', letterSpacing: 1.2 }, title: { color: '#14251F', fontSize: 30, fontWeight: '700', marginTop: 8, marginBottom: 24 }, loader: { margin: 32 },
   errorState: { alignItems: 'center', marginBottom: 12 }, error: { color: '#B63838', fontSize: 12, marginBottom: 12 }, retry: { color: '#176B5B', fontSize: 16, fontWeight: '700', padding: 12 }, card: { backgroundColor: '#FFFFFF', borderRadius: 22, padding: 20 }, avatar: { width: 76, height: 76, borderRadius: 26, alignSelf: 'center', marginBottom: 16 }, avatarFallback: { width: 76, height: 76, borderRadius: 26, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', backgroundColor: '#DFF1E7', marginBottom: 16 }, avatarInitial: { color: '#176B5B', fontSize: 30, fontWeight: '700' },
-  changeAvatar: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, marginBottom: 8 }, changeAvatarText: { color: '#176B5B', fontSize: 12, fontWeight: '700' }, label: { color: '#52645B', fontSize: 12, fontWeight: '700', marginTop: 12, marginBottom: 8 }, input: { minHeight: 50, borderWidth: 1, borderColor: '#DCE4DE', borderRadius: 14, paddingHorizontal: 12, color: '#14251F', fontSize: 16 }, readonly: { backgroundColor: '#F8FAF8' }, primary: { minHeight: 50, borderRadius: 15, backgroundColor: '#176B5B', alignItems: 'center', justifyContent: 'center', marginTop: 24 }, primaryText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' }, disabled: { opacity: 0.55 }, passwordHeading: { color: '#14251F', fontSize: 17, fontWeight: '700' }, passwordButton: { minHeight: 44, justifyContent: 'center' }, cancelPassword: { alignItems: 'center', marginTop: 8 }, logout: { minHeight: 50, alignItems: 'center', justifyContent: 'center', marginTop: 16 }, logoutText: { color: '#A6413D', fontSize: 12, fontWeight: '700' },
+  changeAvatar: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, marginBottom: 8 }, changeAvatarText: { color: '#176B5B', fontSize: 12, fontWeight: '700' }, label: { color: '#52645B', fontSize: 12, fontWeight: '700', marginTop: 12, marginBottom: 8 }, input: { minHeight: 50, borderWidth: 1, borderColor: '#DCE4DE', borderRadius: 14, paddingHorizontal: 12, color: '#14251F', fontSize: 16 }, readonly: { backgroundColor: '#F8FAF8' }, primary: { minHeight: 50, borderRadius: 15, backgroundColor: '#176B5B', alignItems: 'center', justifyContent: 'center', marginTop: 24 }, primaryText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' }, disabled: { opacity: 0.55 }, passwordHeading: { color: '#14251F', fontSize: 17, fontWeight: '700' }, passwordButton: { minHeight: 44, justifyContent: 'center' }, linkedButton: { opacity: 0.55 }, cancelPassword: { alignItems: 'center', marginTop: 8 }, logout: { minHeight: 50, alignItems: 'center', justifyContent: 'center', marginTop: 16 }, logoutText: { color: '#A6413D', fontSize: 12, fontWeight: '700' },
 });

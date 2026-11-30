@@ -7,11 +7,11 @@ const {
 } = require("../middleware/auth.middleware");
 
 const router = express.Router();
-const { createRateLimiter } = require("../middleware/rate-limit.middleware");
+const { createRedisRateLimiter } = require("../middleware/redis-rate-limit.middleware");
 
-const authRateLimit = createRateLimiter({ windowMs: 60_000, max: 10 });
-const otpRequestRateLimit = createRateLimiter({ windowMs: 60_000, max: 5 });
-const otpVerifyRateLimit = createRateLimiter({ windowMs: 60_000, max: 10 });
+const authRateLimit = createRedisRateLimiter({ scope: "auth", windowMs: 60_000, max: 10 });
+const otpRequestRateLimit = createRedisRateLimiter({ scope: "otp-request", windowMs: 60_000, max: 5 });
+const otpVerifyRateLimit = createRedisRateLimiter({ scope: "otp-verify", windowMs: 60_000, max: 10 });
 router.post("/register", authRateLimit, authController.register);
 router.post("/login", authRateLimit, authController.login);
 router.post("/verify-email", otpVerifyRateLimit, authController.verifyEmail);
@@ -26,5 +26,6 @@ router.get(
     authenticateToken,
     authController.getMe
 );
+router.get("/providers", authenticateToken, authController.getProviders);
 
 module.exports = router;
