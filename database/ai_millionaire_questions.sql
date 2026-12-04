@@ -39,6 +39,7 @@ CREATE TABLE `questions` (
   `created_by` int DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
+  KEY `idx_questions_status_prize_difficulty` (`status`,`prize_level`,`difficulty`),
   KEY `fk_questions_category` (`category_id`),
   KEY `fk_questions_creator` (`created_by`),
   CONSTRAINT `fk_questions_category` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -64,4 +65,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-26 10:12:50
+-- Dump completed on 2026-12-04  9:15:59

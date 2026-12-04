@@ -33,7 +33,7 @@ CREATE TABLE `games` (
   `started_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `finished_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `fk_games_user` (`user_id`),
+  KEY `idx_games_user_started_at` (`user_id`,`started_at`),
   CONSTRAINT `fk_games_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -56,4 +56,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-26 10:12:50
+-- Dump completed on 2026-12-04  9:15:59

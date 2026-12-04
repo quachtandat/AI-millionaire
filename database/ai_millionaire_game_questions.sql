@@ -31,8 +31,9 @@ CREATE TABLE `game_questions` (
   `question_started_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `game_id` (`game_id`,`level`),
-  UNIQUE KEY `game_id_2` (`game_id`,`order_number`),
+  UNIQUE KEY `unique_game_level` (`game_id`,`level`),
+  UNIQUE KEY `unique_game_order` (`game_id`,`order_number`),
+  UNIQUE KEY `unique_game_question_pair` (`game_id`,`question_id`),
   KEY `fk_game_questions_question` (`question_id`),
   CONSTRAINT `fk_game_questions_game` FOREIGN KEY (`game_id`) REFERENCES `games` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_game_questions_question` FOREIGN KEY (`question_id`) REFERENCES `questions` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE
@@ -57,4 +58,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-26 10:12:51
+-- Dump completed on 2026-12-04  9:16:00

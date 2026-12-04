@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "mobile",
-    "slug": "mobile",
+    "name": "AI Millionaire",
+    "slug": "ai-millionaire",
     "scheme": "aimillionaire",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -29,6 +29,11 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "f5f8af2c-e158-46d4-8fb5-ef4649ba8b2f"
+      }
     }
   }
 }

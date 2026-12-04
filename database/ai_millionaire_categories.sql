@@ -38,7 +38,7 @@ CREATE TABLE `categories` (
 
 LOCK TABLES `categories` WRITE;
 /*!40000 ALTER TABLE `categories` DISABLE KEYS */;
-INSERT INTO `categories` VALUES (1,'Lịch sử','Các câu hỏi về lịch sử Việt Nam và thế giới','2026-11-26 02:40:22'),(2,'Địa lý','Các câu hỏi về địa lý','2026-11-26 02:40:22'),(3,'Khoa học','Các câu hỏi về khoa học tự nhiên','2026-11-26 02:40:22'),(4,'Công nghệ','Các câu hỏi về công nghệ và máy tính','2026-11-26 02:40:22'),(5,'Thể thao','Các câu hỏi về thể thao','2026-11-26 02:40:22'),(6,'Văn hóa','Các câu hỏi về văn hóa và xã hội','2026-11-26 02:40:22');
+INSERT INTO `categories` VALUES (1,'Lịch sử','Các câu hỏi về lịch sử Việt Nam và thế giới','2026-12-03 05:17:55'),(2,'Địa lý','Các câu hỏi về địa lý','2026-12-03 05:17:55'),(3,'Khoa học','Các câu hỏi về khoa học tự nhiên','2026-12-03 05:17:55'),(4,'Công nghệ','Các câu hỏi về công nghệ và máy tính','2026-12-03 05:17:55'),(5,'Thể thao','Các câu hỏi về thể thao','2026-12-03 05:17:55'),(6,'Văn hóa','Các câu hỏi về văn hóa và xã hội','2026-12-03 05:17:55');
 /*!40000 ALTER TABLE `categories` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
@@ -51,4 +51,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-11-26 10:12:51
+-- Dump completed on 2026-12-04  9:15:59

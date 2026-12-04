@@ -24,7 +24,13 @@ export default function LoginScreen({ navigation, route }) {
       const idToken = await getGoogleIdToken();
       if (idToken) dispatch(loginGoogleUser(idToken));
     } catch (error) {
-      Alert.alert(error.code === 'GOOGLE_NOT_CONFIGURED' ? 'Google chưa được cấu hình' : 'Đăng nhập Google thất bại', error.code === 'GOOGLE_NOT_CONFIGURED' ? 'Hãy điền Google OAuth Web Client ID vào biến môi trường mobile rồi tạo development build.' : 'Kiểm tra cấu hình OAuth và thử lại.');
+      const title = error.code === 'GOOGLE_NOT_CONFIGURED' ? 'Google chưa được cấu hình' : error.code === 'GOOGLE_NATIVE_MODULE_UNAVAILABLE' ? 'Google Sign-In chưa khả dụng' : 'Đăng nhập Google thất bại';
+      const message = error.code === 'GOOGLE_NOT_CONFIGURED'
+        ? 'Hãy điền Google OAuth Web Client ID vào biến môi trường mobile rồi tạo development build.'
+        : error.code === 'GOOGLE_NATIVE_MODULE_UNAVAILABLE'
+          ? 'Expo Go không hỗ trợ đăng nhập Google native. Hãy dùng development build hoặc APK đã build lại.'
+          : 'Kiểm tra cấu hình OAuth và thử lại.';
+      Alert.alert(title, message);
     }
   };
 
