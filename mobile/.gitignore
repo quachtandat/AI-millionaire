@@ -1,6 +1,5 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
 
-# dependencies
+# Dependencies
 node_modules/
 
 # Expo
@@ -17,25 +16,33 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+/ios/
+/android/
 
 # Metro
 .metro-health-check*
 
-# debug
+# Debug logs
 npm-debug.*
+npm-debug.log*
 yarn-debug.*
 yarn-error.*
 
 # macOS
 .DS_Store
+
+# Certificates and private keys
 *.pem
 
-# local env files
+# Environment variables
+.env
+.env.*
 .env*.local
+!.env.example
 
-# typescript
+# TypeScript
 *.tsbuildinfo
 
-# generated native folders
-/ios
-/android
+# Uploads
+uploads/*
+!uploads/.gitkeep
