@@ -2,9 +2,6 @@
 const app = require("./src/app");
 const pool = require("./src/config/db");
 const {
-    closeEmailQueue
-} = require("./src/infrastructure/queue/email.queue");
-const {
     closeRedisClient
 } = require("./src/infrastructure/redis/redis.client");
 
@@ -89,7 +86,6 @@ async function startServer() {
         console.error(error.message);
 
         await Promise.allSettled([
-            closeEmailQueue(),
             closeRedisClient(),
             pool.end()
         ]);
@@ -113,7 +109,6 @@ async function shutdown(signal) {
     }
 
     await Promise.allSettled([
-        closeEmailQueue(),
         closeRedisClient(),
         pool.end()
     ]);
